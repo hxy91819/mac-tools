@@ -96,7 +96,9 @@ rich 类型集合（UTI）：`public.rtf`、`public.html`、`com.apple.flat-rtfd
 ## Spec Change Log
 
 - 2026-06-19 实现期发现：删除 Storyboard 的 `NSMainStoryboardFile` 后，`@main` + `NSApplicationMain` 无法连接 AppDelegate（`applicationDidFinishLaunching` 不触发）。改为新增 `main.swift`，手动 `NSApplication.shared` + 设 delegate + `setActivationPolicy(.accessory)` + `run()`。避免：菜单栏 agent app 在无 storyboard 时静默不启动。KEEP：main.swift 入口模式，不再用 `@main`。
-- 2026-06-19 实现期发现：ad-hoc 签名下 `SMAppService.mainApp.register()` 行为受限（需稳定 Team ID 签名）。当前 codesign 为 `Signature=adhoc, TeamIdentifier=not set`，开机自启功能需用户在 Xcode 设 Development Team 后才能正常注册。避免：在未设 Team 前不要把"开机启动"作为已验收功能宣传。
+- 2026-06-19 实现期发现：ad-hoc 签名下 `SMAppService.mainApp.register()` 行为受限（需稳定 Team ID 签名）。当前 codesign 为 `Signature=adhoc, TeamIdentifier=not set`，开机自启功能需用户在 Xcode 设 Development Team 后才能正常注册。避免：在未设 Team 前不要把"开机启动"作为已验收功能宣传。KEEP：main.swift 入口模式，不再用 `@main`。
+- 2026-06-19 step-04 review 后修订：I/O Matrix "解析失败则保留原 plain 文本不写回"措辞有歧义，修订为"解析失败但 plain 存在则写回 plain（去格式成功）；既无法解析且无 plain 才不写回"。避免：富文本解析失败时若有有效 plain，清掉 rich 只留 plain 是合理的去格式行为，不应算失败放弃。KEEP：clearContents 先于 setString 的写回顺序。
+- 2026-06-19 step-04 review patch（9 项）：(1) cleanOnce 顺序调整——isPlainTextOnly 跳过前置（不依赖 plain string 存在），解决"有 rich 无 plain"被误跳过；(2) isEnabled didSet 基线重置改用当前 changeCount 而非 cleaner 旧值；(3) watcher 共享状态（lastObservedChangeCount/判断/清理）全部移到主线程串行化，消除数据竞争；(4) watcher 持有 pasteboard 引用，tick 不再硬编码 .general；(5) 解析失败回退逻辑按上条修订实现；(6) HotKeyRegistry 检查 InstallEventHandler/RegisterEventHotKey 的 OSStatus，失败时清理 handler 避免半残留；(7) 应用名设 CFBundleDisplayName="Mac Tools"。defer 项见 deferred-work.md（AutoStart 接入、启动即清理、大剪贴板后台化、UTI 覆盖、HTML 编码等）。
 
 ## Verification
 

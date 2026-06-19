@@ -7,23 +7,32 @@
 
 import AppKit
 
-/// 用 GCD `DispatchSourceTimer` 轮询 `NSPasteboard.general.changeCount`。
+/// 用 GCD `DispatchSourceTimer` 轮询 `NSPasteboard` 的 `changeCount`。
 /// 自动开关开启时，变化且非自身写回则触发清理。间隔 1.0s，响应足够且最省电。
+///
+/// 线程模型：timer 在后台 queue 触发，仅做轻量的 changeCount 读取与比较；
+/// 基线更新与清理决策都在主线程执行，避免与 cleaner 的主线程写回及菜单切换产生数据竞争。
 final class ClipboardWatcher {
 
     private let cleaner: ClipboardCleaner
     private let interval: TimeInterval
     private let queue: DispatchQueue
+    private let pasteboard: NSPasteboard
 
     private var timer: DispatchSourceTimer?
+
+    /// 共享可变状态，只在主线程访问：
+    /// - 由 tick 经 `DispatchQueue.main.async` 更新
+    /// - 由菜单切换（主线程）经 `isEnabled.didSet` 更新
     private var lastObservedChangeCount: Int
 
     /// 自动清理开关。关闭时不触发清理（手动快捷键不受此影响）。
     var isEnabled: Bool = true {
         didSet {
-            // 开关从关→开时，重置基线 changeCount，避免把关闭期间的复制一次性清理掉。
+            // 开关从关→开时，重置基线为**当前** changeCount（而非 cleaner 的旧 lastSelfChangeCount），
+            // 避免把关闭期间的复制一次性清理掉。
             if isEnabled && !oldValue {
-                lastObservedChangeCount = cleaner.lastSelfChangeCount
+                lastObservedChangeCount = pasteboard.changeCount
             }
         }
     }
@@ -33,6 +42,7 @@ final class ClipboardWatcher {
          pasteboard: NSPasteboard = .general) {
         self.cleaner = cleaner
         self.interval = interval
+        self.pasteboard = pasteboard
         self.queue = DispatchQueue(label: "com.mason.mac-tools.clipboard-watcher")
         self.lastObservedChangeCount = pasteboard.changeCount
     }
@@ -54,8 +64,17 @@ final class ClipboardWatcher {
     }
 
     private func tick() {
-        let pb = NSPasteboard.general
-        let current = pb.changeCount
+        // 后台线程：仅读 changeCount（轻量），把判断+基线更新+清理派发到主线程串行化。
+        let current = pasteboard.changeCount
+        guard current != lastObservedChangeCount else { return }
+
+        DispatchQueue.main.async { [weak self] in
+            self?.handleChange(current: current)
+        }
+    }
+
+    /// 主线程执行：判断变化来源，更新基线，按开关触发清理。
+    private func handleChange(current: Int) {
         guard current != lastObservedChangeCount else { return }
 
         // 若变化来自 cleaner 自身写回，跳过并同步基线，避免自循环。
@@ -69,9 +88,6 @@ final class ClipboardWatcher {
 
         guard isEnabled else { return }
 
-        // pasteboard 操作必须在主线程。
-        DispatchQueue.main.async { [weak self] in
-            self?.cleaner.cleanOnce()
-        }
+        cleaner.cleanOnce()
     }
 }

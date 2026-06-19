@@ -28,8 +28,10 @@ final class HotKeyRegistry {
     }()
 
     /// 注册全局热键 ⌘⇧K。重复调用安全（已注册则跳过）。
-    func register() {
-        guard hotKeyRef == nil else { return }
+    /// - Returns: `true` 注册成功；`false` 安装 handler 或注册热键失败（如热键已被其他 app 占用）。
+    @discardableResult
+    func register() -> Bool {
+        guard hotKeyRef == nil else { return true }
 
         // 1. 安装键盘热键事件处理器。
         var eventSpec = EventTypeSpec(
@@ -37,7 +39,7 @@ final class HotKeyRegistry {
             eventKind: UInt32(kEventHotKeyPressed)
         )
         let selfPtr = Unmanaged.passUnretained(self).toOpaque()
-        InstallEventHandler(
+        let installStatus = InstallEventHandler(
             GetApplicationEventTarget(),
             hotKeyEventHandlerCallback,
             1,
@@ -45,10 +47,14 @@ final class HotKeyRegistry {
             selfPtr,
             &eventHandler
         )
+        guard installStatus == noErr else {
+            eventHandler = nil
+            return false
+        }
 
         // 2. 注册 ⌘⇧K。kVK_ANSI_K = 40。
         let hotKeyID = EventHotKeyID(signature: signature, id: 1)
-        RegisterEventHotKey(
+        let regStatus = RegisterEventHotKey(
             UInt32(kVK_ANSI_K),
             UInt32(cmdKey | shiftKey),
             hotKeyID,
@@ -56,6 +62,16 @@ final class HotKeyRegistry {
             0,
             &hotKeyRef
         )
+        guard regStatus == noErr else {
+            // 热键注册失败：移除已安装的 handler，避免半残留状态。
+            if let handler = eventHandler {
+                RemoveEventHandler(handler)
+                eventHandler = nil
+            }
+            hotKeyRef = nil
+            return false
+        }
+        return true
     }
 
     /// 注销热键与事件处理器。App 退出时调用。

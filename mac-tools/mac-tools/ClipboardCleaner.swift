@@ -41,30 +41,32 @@ final class ClipboardCleaner {
     }
 
     /// 对当前 pasteboard 执行一次去格式清理。
-    /// - Returns: `true` 表示已清理并写回；`false` 表示跳过（已是纯文本 / 空剪贴板 / 解析失败）。
+    /// - Returns: `true` 表示已清理并写回；`false` 表示跳过（已是纯文本 / 空剪贴板 / 无可提取内容）。
     @discardableResult
     func cleanOnce() -> Bool {
-        // 空剪贴板：跳过。
-        guard !(pasteboard.string(forType: .string)?.isEmpty ?? true) else {
-            return false
-        }
-        // 已是纯文本：跳过，不写回、不改变 changeCount。
+        // 已是纯文本（无 rich 类型）：跳过，不写回、不改变 changeCount。
+        // 注意：此判定只看 types 是否含 rich 类型，不依赖 plain string 是否存在，
+        // 故"有 rich 无 plain"的富文本不会被误判跳过。
         guard !isPlainTextOnly() else {
             return false
         }
 
         // 提取纯文本：优先从富文本数据解析。
-        // 注意：NSAttributedString(html:/rtf:) 对损坏数据不返回 nil 而是空串或乱码，
-        // 故解析结果为空时回退到 pasteboard 已有的 plain string，避免用空覆盖正确内容。
+        // NSAttributedString(html:/rtf:) 对损坏数据不返回 nil 而是空串或乱码，
+        // 故解析结果为空时回退到 pasteboard 已有的 plain string。
+        // 若富文本解析全部失败且无 plain string，则无可写内容，不写回（保留原状）。
         var plain = extractPlainText() ?? ""
         if plain.isEmpty {
             plain = pasteboard.string(forType: .string) ?? ""
         }
         if plain.isEmpty {
+            // 有富类型但既无法解析也无 plain：放弃清理，不改变剪贴板。
             return false
         }
 
         // 写回：先清空所有类型，再只写 public.utf8-plain-text。
+        // setString 对普通字符串几乎不失败；若失败则不更新 lastSelfChangeCount，
+        // watcher 会在下一轮重试（此时剪贴板已被 clearContents 清空，重试会因无可提取内容而跳过）。
         pasteboard.clearContents()
         let didWrite = pasteboard.setString(plain, forType: .string)
         guard didWrite else { return false }
