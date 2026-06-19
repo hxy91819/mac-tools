@@ -29,13 +29,16 @@ jobs:
           swift --version
           uname -m
 
-      - name: Build (Debug)
+      - name: Build (Debug, no signing)
         run: |
           xcodebuild -project mac-tools/mac-tools.xcodeproj \
             -scheme mac-tools \
             -configuration Debug \
             -destination 'generic/platform=macOS' \
-            build
+            build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
 
       - name: Unit tests
         run: |
@@ -51,10 +54,13 @@ jobs:
       - name: Capture build warnings
         if: always()
         run: |
-          # 收集 build 步骤产生的警告（非阻断；build 已在上一步编译）。
+          # 收集 build 步骤产生的警告（非阻断）。
           xcodebuild -project mac-tools/mac-tools.xcodeproj \
             -scheme mac-tools \
             -configuration Debug \
             -destination 'generic/platform=macOS' \
-            build 2>&1 | grep -E "warning:" | grep -v "AppIntents" | tee build-warnings.txt || true
+            build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" 2>&1 | grep -E "warning:" | grep -v "AppIntents" | tee build-warnings.txt || true
           echo "::notice::Build warnings captured to build-warnings.txt"
