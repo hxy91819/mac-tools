@@ -5,26 +5,118 @@
 //  Created by Mason Huang on 2026/6/19.
 //
 
-import Cocoa
+import AppKit
 
 @main
-class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate {
 
-    
+    // MARK: - 依赖
 
+    private let cleaner = ClipboardCleaner()
+    private lazy var watcher = ClipboardWatcher(cleaner: cleaner)
+    private let hotKey = HotKeyRegistry()
+    private let autoStart = AutoStart()
+
+    // MARK: - UI
+
+    private var statusItem: NSStatusItem!
+    private var autoCleanMenuItem: NSMenuItem!
+
+    // MARK: - 持久化（唯一运行时磁盘写入点）
+
+    /// 自动清理开关的 UserDefaults 键。仅用户切换菜单时写入。
+    private let autoCleanKey = "autoCleanEnabled"
+
+    /// 自动清理是否开启。setter 同步持久化并更新菜单勾选与 watcher。
+    private var autoCleanEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: autoCleanKey) as? Bool ?? true }
+        set {
+            UserDefaults.standard.set(newValue, forKey: autoCleanKey)
+            autoCleanMenuItem.state = newValue ? .on : .off
+            watcher.isEnabled = newValue
+        }
+    }
+
+    // MARK: - 生命周期
 
     func applicationDidFinishLaunching(_ aNotification: Notification) {
-        // Insert code here to initialize your application
+        setupStatusItem()
+        setupHotKey()
+        watcher.isEnabled = autoCleanEnabled
+        watcher.start()
     }
 
     func applicationWillTerminate(_ aNotification: Notification) {
-        // Insert code here to tear down your application
+        watcher.stop()
+        hotKey.unregister()
     }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
-        return true
+        true
     }
 
+    // MARK: - 菜单栏
 
+    private func setupStatusItem() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem.button?.image = NSImage(
+            systemSymbolName: "text.alignleft",
+            accessibilityDescription: "Mac Tools"
+        )
+
+        let menu = NSMenu()
+
+        // 手动清理项，右侧标注快捷键 ⌘⇧K。
+        let cleanItem = menu.addItem(
+            withTitle: "清理剪贴板",
+            action: #selector(cleanNow),
+            keyEquivalent: ""
+        )
+        cleanItem.target = self
+        cleanItem.keyEquivalentModifierMask = [.command, .shift]
+        cleanItem.keyEquivalent = "k"
+
+        menu.addItem(.separator())
+
+        // 自动清理勾选项。
+        autoCleanMenuItem = menu.addItem(
+            withTitle: "自动清理",
+            action: #selector(toggleAutoClean),
+            keyEquivalent: ""
+        )
+        autoCleanMenuItem.target = self
+        autoCleanMenuItem.state = autoCleanEnabled ? .on : .off
+
+        menu.addItem(.separator())
+
+        let quitItem = menu.addItem(
+            withTitle: "退出",
+            action: #selector(NSApp.terminate(_:)),
+            keyEquivalent: "q"
+        )
+        quitItem.keyEquivalentModifierMask = [.command]
+
+        statusItem.menu = menu
+    }
+
+    // MARK: - 热键
+
+    private func setupHotKey() {
+        hotKey.onTrigger = { [weak self] in
+            self?.cleanNow()
+        }
+        hotKey.register()
+    }
+
+    // MARK: - 动作
+
+    /// 手动触发一次清理（菜单点击或 ⌘⇧K）。无论自动开关状态都执行。
+    @objc private func cleanNow() {
+        cleaner.cleanOnce()
+    }
+
+    /// 切换自动清理开关。
+    @objc private func toggleAutoClean() {
+        autoCleanEnabled.toggle()
+    }
 }
-

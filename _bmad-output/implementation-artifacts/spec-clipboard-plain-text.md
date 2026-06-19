@@ -2,7 +2,7 @@
 title: '剪贴板纯文本清理器'
 type: 'feature'
 created: '2026-06-19'
-status: 'draft'
+status: 'in-review'
 context: []
 ---
 
