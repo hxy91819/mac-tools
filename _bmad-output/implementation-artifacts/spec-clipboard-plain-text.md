@@ -25,10 +25,13 @@ context: []
 - 菜单栏用 `NSStatusBar.system.statusItem` + `NSMenu`；勾选项用 `menuItem.state = .on/.off`。
 - 开机自启动用 `SMAppService.mainApp()`（ServiceManagement，macOS 13+）。
 - App 非沙盒、零 TCC 权限需求（剪贴板读写与 Carbon 热键注册均不触发 TCC）。
+- 全局快捷键 ⌘⇧K 用自写 Carbon `RegisterEventHotKey` + `InstallEventHandler` 桥接，零第三方依赖；App 退出时 `UnregisterEventHotKey` 注销。
+- 菜单栏图标用 SF Symbol `text.alignleft`（`NSImage(systemSymbolName:accessibilityDescription:)`）。
+- "自动清理"开关状态用 `UserDefaults` 键 `autoCleanEnabled` 持久化；`AppDelegate` 启动时读取初始化勾选状态，用户切换菜单时写入。
+- 运行时不落盘：剪贴板清理纯内存操作（`NSPasteboard` 是系统共享内存服务）；除 `UserDefaults` 存一个 bool 外不写任何文件/日志/缓存/数据库。
 
 **Ask First:**
-- 全局快捷键 ⌘⇧K 的实现方式：倾向自写 Carbon `RegisterEventHotKey` 桥接（无第三方依赖）；若你更想用第三方库 HotKey（soffes/HotKey）省事，需你拍板。两者都不触发 TCC。
-- 图标：菜单栏图标用什么（SF Symbol 如 `doc.text.magnifyingglass`、自定义 PDF、或纯文字标题）？默认先用 SF Symbol `text.alignleft`，你可指定。
+- 无待定项（所有决策已锁定）。
 
 **Never:**
 - 不做剪贴板历史记录、不做片段管理、不做多剪贴板——只做"去格式写回"这一件事。
@@ -49,6 +52,9 @@ context: []
 | 手动快捷键触发 | 任意时刻按 ⌘⇧K | 立即对当前剪贴板执行一次清理（无论自动开关） | 当前无富文本则无变化 |
 | 自身写回后下一轮轮询 | changeCount == lastSelfChangeCount | 跳过本次，不重复清理 | N/A |
 | RTFD 带附件 | `com.apple.flat-rtfd` | `NSAttributedString(rtfd:)` 取 `.string`，丢弃附件 | 解析失败则保留 plain 不写回 |
+| 重启后恢复自动开关 | `UserDefaults` 上次存的 `autoCleanEnabled` | 启动时按该值初始化菜单勾选与 watcher | 首次启动无值，默认开启 |
+
+> 存储注：除 `UserDefaults` 的 `autoCleanEnabled`（bool，仅用户切换菜单时写入）外，运行时不写磁盘。剪贴板清理是纯内存操作。
 
 </frozen-after-approval>
 
@@ -56,7 +62,7 @@ context: []
 
 - `mac-tools.xcodeproj` — Xcode 项目（macOS App target，Swift，非沙盒，部署目标 macOS 13）。
 - `Info.plist` — `LSUIElement=true`；应用名、bundle id。
-- `Sources/AppDelegate.swift` — `applicationDidFinishLaunching`：建 `NSStatusItem` + `NSMenu`，启动轮询定时器，注册全局热键，初始化 `SMAppService` 状态。
+- `Sources/AppDelegate.swift` — `applicationDidFinishLaunching`：建 `NSStatusItem`（SF Symbol `text.alignleft`）+ `NSMenu`，从 `UserDefaults` 读 `autoCleanEnabled` 初始化状态，启动轮询定时器，注册全局热键，同步 `SMAppService` 状态。
 - `Sources/ClipboardCleaner.swift` — 核心清理逻辑：读 `types` 判定是否需清理 → 从 rich 数据提取纯文本 → `clearContents` + `setString` 写回 → 更新 `lastSelfChangeCount`。暴露 `cleanOnce()` 与 `isPlainTextOnly()`。
 - `Sources/ClipboardWatcher.swift` — GCD `DispatchSourceTimer` 轮询 `changeCount`，变化时调 `ClipboardCleaner`（自动开关开启时），含自身写回跳过逻辑。
 - `Sources/HotKeyRegistry.swift` — Carbon `RegisterEventHotKey`/`InstallEventHandler` 桥接，注册 ⌘⇧K，回调 dispatch 回主线程触发 `cleanOnce()`。
