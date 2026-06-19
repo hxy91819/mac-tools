@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build & Test
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+
+      - name: Show environment
+        run: |
+          xcodebuild -version
+          swift --version
+          uname -m
+
+      - name: Build (Debug)
+        run: |
+          xcodebuild -project mac-tools/mac-tools.xcodeproj \
+            -scheme mac-tools \
+            -configuration Debug \
+            -destination 'generic/platform=macOS' \
+            build
+
+      - name: Unit tests
+        run: |
+          xcrun swiftc \
+            -target arm64-apple-macos13 \
+            -sdk "$(xcrun --show-sdk-path)" \
+            -framework AppKit \
+            mac-tools/mac-tools/ClipboardCleaner.swift \
+            tests/main.swift \
+            -o /tmp/mt_unit_tests
+          /tmp/mt_unit_tests
+
+      - name: Lint (Swift compiler warnings)
+        run: |
+          set -o pipefail
+          xcodebuild -project mac-tools/mac-tools.xcodeproj \
+            -scheme mac-tools \
+            -configuration Debug \
+            -destination 'generic/platform=macOS' \
+            build 2>&1 | grep -E "warning:" | grep -v "AppIntents" || true
