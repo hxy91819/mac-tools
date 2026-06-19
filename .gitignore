@@ -1,6 +1,9 @@
 # macOS
 .DS_Store
 
+# Release artifacts
+dist/
+
 # Xcode
 build/
 DerivedData/
