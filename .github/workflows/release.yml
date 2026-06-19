@@ -1,0 +1,86 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version, for example v0.1.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build & Test
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+
+      - name: Unit tests
+        run: |
+          xcrun swiftc \
+            -target arm64-apple-macos13 \
+            -sdk "$(xcrun --show-sdk-path)" \
+            -framework AppKit \
+            mac-tools/mac-tools/ClipboardCleaner.swift \
+            tests/main.swift \
+            -o /tmp/mt_unit_tests
+          /tmp/mt_unit_tests
+
+      - name: Build (Release, unsigned)
+        run: bash scripts/build-release.sh --version "${VERSION}" --output dist
+        env:
+          VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-tools-${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+          path: |
+            dist/*.zip
+            dist/sha256sums.txt
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: mac-tools-${{ env.VERSION }}
+          path: dist
+
+      - name: Generate changelog
+        shell: bash
+        run: bash scripts/generate-release-changelog.sh --version "${VERSION}" --output CHANGELOG.md
+
+      - name: Publish GitHub release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "${VERSION}" >/dev/null 2>&1; then
+            echo "Release ${VERSION} already exists; updating notes."
+            gh release edit "${VERSION}" --title "${VERSION}" --notes-file CHANGELOG.md
+          else
+            gh release create "${VERSION}" --title "${VERSION}" --notes-file CHANGELOG.md
+          fi
+          gh release upload "${VERSION}" dist/*.zip dist/sha256sums.txt --clobber
