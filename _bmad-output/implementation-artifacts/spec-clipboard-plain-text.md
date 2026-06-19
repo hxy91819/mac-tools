@@ -93,6 +93,11 @@ context: []
 
 rich 类型集合（UTI）：`public.rtf`、`public.html`、`com.apple.flat-rtfd`。检测时只要 `types` 含其中任一即需清理。
 
+## Spec Change Log
+
+- 2026-06-19 实现期发现：删除 Storyboard 的 `NSMainStoryboardFile` 后，`@main` + `NSApplicationMain` 无法连接 AppDelegate（`applicationDidFinishLaunching` 不触发）。改为新增 `main.swift`，手动 `NSApplication.shared` + 设 delegate + `setActivationPolicy(.accessory)` + `run()`。避免：菜单栏 agent app 在无 storyboard 时静默不启动。KEEP：main.swift 入口模式，不再用 `@main`。
+- 2026-06-19 实现期发现：ad-hoc 签名下 `SMAppService.mainApp.register()` 行为受限（需稳定 Team ID 签名）。当前 codesign 为 `Signature=adhoc, TeamIdentifier=not set`，开机自启功能需用户在 Xcode 设 Development Team 后才能正常注册。避免：在未设 Team 前不要把"开机启动"作为已验收功能宣传。
+
 ## Verification
 
 **Commands:**

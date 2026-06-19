@@ -7,7 +7,9 @@
 
 import AppKit
 
-@main
+// 菜单栏常驻 App：不用 Storyboard/`@main`，手动启动 NSApplication 并设 delegate。
+// 删除 NSMainStoryboardFile 后，`@main` 的 NSApplicationMain 无法连接 delegate，
+// 故改为显式 main.swift 驱动（见 main.swift）。
 final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - 依赖
