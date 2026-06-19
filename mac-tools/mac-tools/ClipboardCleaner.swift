@@ -53,8 +53,13 @@ final class ClipboardCleaner {
             return false
         }
 
-        // 提取纯文本：优先从富文本数据解析，回退到已有的 plain string。
-        let plain = extractPlainText() ?? pasteboard.string(forType: .string) ?? ""
+        // 提取纯文本：优先从富文本数据解析。
+        // 注意：NSAttributedString(html:/rtf:) 对损坏数据不返回 nil 而是空串或乱码，
+        // 故解析结果为空时回退到 pasteboard 已有的 plain string，避免用空覆盖正确内容。
+        var plain = extractPlainText() ?? ""
+        if plain.isEmpty {
+            plain = pasteboard.string(forType: .string) ?? ""
+        }
         if plain.isEmpty {
             return false
         }

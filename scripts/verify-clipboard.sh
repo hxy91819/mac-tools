@@ -19,6 +19,8 @@ inject() { swift "$INJECT" "$1" "$2" >/dev/null 2>&1; }
 
 echo "=== 启动 App ==="
 pkill -x mac-tools 2>/dev/null; sleep 1
+# 清理上次运行残留的 UserDefaults，确保 autoCleanEnabled 默认 true。
+defaults delete com.mason.mac-tools autoCleanEnabled 2>/dev/null
 rm -f "$TMPDIR/mac-tools-debug.log"
 # 直接跑二进制：`open` 对 ad-hoc 签名的 LSUIElement app 可能因 LaunchServices 缓存启动失败。
 BIN="/Users/masonxhuang/Library/Developer/Xcode/DerivedData/mac-tools-hgdndpsoygppwsapdachqzqmtleb/Build/Products/Debug/mac-tools.app/Contents/MacOS/mac-tools"
@@ -68,8 +70,11 @@ echo "  (App 退出) HASRTF=$(pb_field HASRTF)"
 if [[ "$(pb_field HASRTF)" == "yes" ]]; then ok "App 退出后富文本保留"; else fail "App 退出后富文本被清理（异常）"; fi
 
 echo ""
+echo "=== 清理 ==="
 pkill -x mac-tools 2>/dev/null
 swift "$READ" >/dev/null 2>&1
+# 清理测试期间可能写入的 UserDefaults 状态，避免污染下次运行。
+defaults delete com.mason.mac-tools autoCleanEnabled 2>/dev/null
 
 echo "============================="
 echo "结果: $PASS passed, $FAIL failed"
