@@ -5,10 +5,9 @@
 ## 功能缺口
 
 ### DW-1: AutoStart 未接入菜单，开机自启不可达
-- **来源**: 盲#5、边#8、审#1
-- **现状**: `AutoStart.swift` 实现完整（SMAppService.mainApp），但 AppDelegate 只持有实例无调用，菜单无"开机启动"勾选项。
+- **状态**: ✅ 已解决（已接入菜单"开机启动"勾选项 + toggleLaunchAtLogin，2026-06-19）
+- **原状况**: `AutoStart.swift` 实现完整（SMAppService.mainApp），但 AppDelegate 只持有实例无调用，菜单无"开机启动"勾选项。
 - **阻碍**: ad-hoc 签名下 `SMAppService.register()` 需稳定 Team ID；用户需先在 Xcode 设 Development Team。
-- **建议**: 设好 Team 后，菜单加"开机启动"勾选项，启动时同步 `autoStart.isEnabled`，切换调 enable/disable。首次 requiresApproval 引导打开系统设置。
 
 ### DW-2: 启动瞬间已有富文本不被清理
 - **来源**: 边#4
@@ -54,3 +53,24 @@
 - **来源**: 盲#12
 - **现状**: extractPlainText 顺序 RTF→RTFD→HTML，首个成功即返回。
 - **判定**: 设计选择，常见来源文本一致。非 bug。
+## Deferred from: code review of spec-clipboard-plain-text (2026-06-19)
+
+- DW-10: `ClipboardCleaner.cleanOnce` clearContents 后 setString 失败致数据丢失——setString 实际几乎不失败，回滚成本高不值；保留现状 + 注释说明 [ClipboardCleaner.swift:70]
+- DW-11: HotKeyRegistry `Unmanaged.passUnretained` use-after-free 隐患——当前 AppDelegate 强持有且退出 unregister，路径安全；重构时改 passRetained [HotKeyRegistry.swift:41]
+- DW-12: richTypes UTI 覆盖不全（缺 public.url/public.file-url/dyn.*/图片）——spec"去格式"语义针对富文本（RTF/HTML/RTFD），file-url/图片非富文本格式，不在清理范围；如需扩展产品边界再议 [ClipboardCleaner.swift:16]
+- DW-13: HTML 硬编码 UTF-8 解析（同 DW-5）[ClipboardCleaner.swift:84]
+- DW-14: verify-clipboard.sh $! 捕获 PID 不可靠——实测 7/7 通过，边缘 [verify-clipboard.sh:27]
+- DW-15: inject_clipboard.swift 写真实剪贴板污染——测试工具固有副作用，脚本末尾已清空 [inject_clipboard.swift:14]
+- DW-16: inject/read 与 App 三方并发访问 .general 竞态——sleep 间隔缓解，实测通过 [verify-clipboard.sh:34]
+- DW-17: inject_clipboard.swift try! 崩溃——测试工具输入可控 [inject_clipboard.swift:27]
+- DW-18: release.yml upload-artifact name 拼接 inputs.version 无校验——workflow_dispatch 由维护者触发，低风险 [release.yml:47]
+- DW-19: generate-release-changelog.sh version 未用 `--` 分隔——引号 + `^{commit}` 已防护，低风险 [generate-release-changelog.sh]
+- DW-20: AutoStart status 同步读可能误判（同 DW-7）[AutoStart.swift:21]
+- DW-21: AutoStart openLoginItemsSettings URL 在 macOS 13 可能不对（同 DW-8）[AutoStart.swift:52]
+- DW-22: AutoStart 用户系统设置批准后菜单勾选不自动更新——需 KVO 监听 status，增强项 [AutoStart.swift]
+- DW-23: release.yml workflow_dispatch 创建不存在的 tag——gh release create 自动打 tag，低风险 [release.yml:84]
+- DW-24: main.swift delegate weak 引用靠局部变量维持（同 DW-6）[main.swift:14]
+- DW-25: pre-commit swift-unit-tests files 过窄——仅 ClipboardCleaner+tests/main 改动触发，非功能 bug [.pre-commit-config.yaml:44]
+- DW-26: HotKeyRegistry register 返回 false 无用户反馈——静默失败，低风险 [HotKeyRegistry.swift:33]
+- DW-27: 测试未覆盖 ClipboardWatcher/HotKeyRegistry/AutoStart/AppDelegate——e2e 部分覆盖，单元覆盖缺口 [tests/main.swift]
+- DW-28: project.pbxproj 硬编码 DEVELOPMENT_TEAM=Y48RD687G5——非机密（签名产物可见），保留以支持 SMAppService；其他贡献者需改自己 Team

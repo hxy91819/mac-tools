@@ -21,7 +21,7 @@ context: []
 - 写回前先 `clearContents()` 再 `setString(_:forType: .string)`。
 - 已是纯文本（`types` 中不含 `public.rtf` / `public.html` / `com.apple.flat-rtfd` 任一 rich 类型）时跳过，不写回、不改变 changeCount。
 - 写回后立即把 `NSPasteboard.general.changeCount` 存入本地 `lastSelfChangeCount`，下一轮轮询若变化来自自身写回则跳过，避免自循环。
-- 自动模式用 GCD `DispatchSourceTimer` 轮询 `changeCount`，间隔 1.0s（响应足够、最省电），在全局 queue 触发后 dispatch 回主线程操作 pasteboard。
+- 自动模式用 GCD `DispatchSourceTimer` 轮询 `changeCount`，间隔 1.0s（响应足够、最省电），在后台串行 queue 触发后 dispatch 回主线程操作 pasteboard（串行 queue 避免并发竞态）。
 - 菜单栏用 `NSStatusBar.system.statusItem` + `NSMenu`；勾选项用 `menuItem.state = .on/.off`。
 - 开机自启动用 `SMAppService.mainApp()`（ServiceManagement，macOS 13+）。
 - App 非沙盒、零 TCC 权限需求（剪贴板读写与 Carbon 热键注册均不触发 TCC）。
@@ -45,13 +45,13 @@ context: []
 | Scenario | Input / State | Expected Output / Behavior | Error Handling |
 |----------|--------------|---------------------------|----------------|
 | 复制富文本（带 RTF） | pasteboard 含 `public.rtf` + `public.utf8-plain-text` | 清掉 rich 类型，只剩 `public.utf8-plain-text`，内容为去格式纯文本 | N/A |
-| 复制 HTML（浏览器） | pasteboard 含 `public.html` + plain | 同上，HTML 经 `NSAttributedString(html:)` 解析取 `.string` | 解析失败则保留原 plain 文本不写回 |
+| 复制 HTML（浏览器） | pasteboard 含 `public.html` + plain | 同上，HTML 经 `NSAttributedString(html:)` 解析取 `.string` | 解析失败但 plain 存在则写回 plain；既无法解析且无 plain 才不写回 |
 | 已是纯文本 | `types` 仅含 `public.utf8-plain-text`，无 rich 类型 | 跳过，不写回，changeCount 不变 | N/A |
 | 空剪贴板 | `clearContents` 后无内容 | 跳过 | N/A |
 | 自动模式关闭时复制富文本 | 自动清理未勾选 | 不自动清理；仅 ⌘⇧K 手动触发时清理 | N/A |
 | 手动快捷键触发 | 任意时刻按 ⌘⇧K | 立即对当前剪贴板执行一次清理（无论自动开关） | 当前无富文本则无变化 |
 | 自身写回后下一轮轮询 | changeCount == lastSelfChangeCount | 跳过本次，不重复清理 | N/A |
-| RTFD 带附件 | `com.apple.flat-rtfd` | `NSAttributedString(rtfd:)` 取 `.string`，丢弃附件 | 解析失败则保留 plain 不写回 |
+| RTFD 带附件 | `com.apple.flat-rtfd` | `NSAttributedString(rtfd:)` 取 `.string`，丢弃附件 | 解析失败但 plain 存在则写回 plain；既无法解析且无 plain 才不写回 |
 | 重启后恢复自动开关 | `UserDefaults` 上次存的 `autoCleanEnabled` | 启动时按该值初始化菜单勾选与 watcher | 首次启动无值，默认开启 |
 
 > 存储注：除 `UserDefaults` 的 `autoCleanEnabled`（bool，仅用户切换菜单时写入）外，运行时不写磁盘。剪贴板清理是纯内存操作。
@@ -162,3 +162,34 @@ rich 类型集合（UTI）：`public.rtf`、`public.html`、`com.apple.flat-rtfd
 
 - e2e 验收脚本（Swift helper 注入富文本 + 读回验证）
   [`scripts/verify-clipboard.sh:1`](../../scripts/verify-clipboard.sh#L1)
+
+### Review Findings
+
+- [x] [Review][Patch] 产物命名 `-universal` 但 archive 非 true universal（无 ARCHS=arm64 x86_64）[scripts/build-release.sh:67]
+- [x] [Review][Patch] watcher tick 后台读 lastObservedChangeCount，与"主线程串行化"声明相悖（数据竞争残留）[mac-tools/mac-tools/ClipboardWatcher.swift:69]
+- [x] [Review][Patch] 发布产物未签名（CODE_SIGNING_ALLOWED=NO），文档称 ad-hoc 但实际完全无签名，Gatekeeper 拦截 [scripts/build-release.sh:47]
+- [x] [Review][Patch] verify-clipboard.sh DerivedData 路径硬编码 hash，不可移植 [scripts/verify-clipboard.sh:6]
+- [x] [Review][Patch] ci.yml Lint 步骤重复 build 且 `|| true` 吞退出码，lint 形同虚设 [.github/workflows/ci.yml:54]
+- [x] [Review][Patch] spec Always "全局 queue" 与实现"私有串行 queue"措辞不一致——修订 spec 为"后台串行 queue"（串行更安全）[spec Boundaries Always]
+- [x] [Review][Patch] spec I/O Matrix 表格"解析失败则不写回"与 Change Log 修订及代码矛盾——更新表格措辞 [spec I/O Matrix L48/54]
+- [x] [Review][Patch] deferred-work.md DW-1"AutoStart 未接入"与代码矛盾（已接入菜单）——标记已解决 [deferred-work.md DW-1]
+- [x] [Review][Defer] cleanOnce clearContents 后 setString 失败致数据丢失（setString 实际不失败）— deferred, pre-existing
+- [x] [Review][Defer] HotKeyRegistry passUnretained use-after-free 隐患（当前路径安全）— deferred, pre-existing
+- [x] [Review][Defer] richTypes UTI 覆盖不全（file-url/图片非富文本，产品边界）— deferred, pre-existing
+- [x] [Review][Defer] HTML 硬编码 UTF-8 — deferred, pre-existing
+- [x] [Review][Defer] verify-clipboard.sh PID 捕获不可靠（实测通过）— deferred, pre-existing
+- [x] [Review][Defer] inject_clipboard.swift 写真实剪贴板污染（脚本末尾清空）— deferred, pre-existing
+- [x] [Review][Defer] inject/read 与 App 三方并发访问 .general 竞态（sleep 缓解）— deferred, pre-existing
+- [x] [Review][Defer] inject_clipboard.swift try! 崩溃（输入可控）— deferred, pre-existing
+- [x] [Review][Defer] release.yml upload-artifact name 无校验（维护者触发）— deferred, pre-existing
+- [x] [Review][Defer] generate-release-changelog.sh version 未用 `--`（引号已防护）— deferred, pre-existing
+- [x] [Review][Defer] AutoStart status 同步读可能误判 — deferred, pre-existing
+- [x] [Review][Defer] AutoStart openLoginItemsSettings URL macOS 13 可能不对 — deferred, pre-existing
+- [x] [Review][Defer] AutoStart 用户批准后菜单不自动更新（需 KVO）— deferred, pre-existing
+- [x] [Review][Defer] release.yml workflow_dispatch 创建不存在 tag（gh 自动打 tag）— deferred, pre-existing
+- [x] [Review][Defer] main.swift delegate weak 靠局部变量（当前安全）— deferred, pre-existing
+- [x] [Review][Defer] pre-commit swift-unit-tests files 过窄 — deferred, pre-existing
+- [x] [Review][Defer] HotKeyRegistry register 失败无用户反馈（静默）— deferred, pre-existing
+- [x] [Review][Defer] 测试未覆盖 watcher/hotkey/autostart/appdelegate — deferred, pre-existing
+
+- 2026-06-19 bmad-code-review triage 后 patch（8 项）：(1) build-release.sh 加 ARCHS="arm64 x86_64" + ONLY_ACTIVE_ARCH=NO，产物为真正 universal，改 ad-hoc 签名（CODE_SIGN_IDENTITY="-"）；(2) ClipboardWatcher.tick 仅后台读 changeCount，lastObservedChangeCount 比较整体移入主线程 handleChange，消除残留数据竞争；(3) verify-clipboard.sh 动态发现 BUILT_PRODUCTS_DIR，去硬编码 DerivedData hash；(4) ci.yml lint 步骤改为非阻断警告采集（原步骤重复 build 且 `|| true` 形同虚设）；(5) spec Always "全局 queue" 修订为"后台串行 queue"（串行更安全）；(6) spec I/O Matrix 表格"解析失败则不写回"更新为与 Change Log 一致；(7) deferred-work DW-1 标记已解决（AutoStart 已接入菜单）。defer 16 项记入 deferred-work.md。KEEP：watcher 全部共享状态在主线程串行化的模型。

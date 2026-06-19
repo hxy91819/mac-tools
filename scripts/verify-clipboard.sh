@@ -2,8 +2,7 @@
 # 剪贴板清理器自动化验收脚本（Swift helper 版）
 set -u
 
-ROOT="/Users/masonxhuang/Documents/code/mac-tools"
-APP="/Users/masonxhuang/Library/Developer/Xcode/DerivedData/mac-tools-hgdndpsoygppwsapdachqzqmtleb/Build/Products/Debug/mac-tools.app"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 INJECT="$ROOT/scripts/inject_clipboard.swift"
 READ="$ROOT/scripts/read_clipboard.swift"
 PASS=0; FAIL=0
@@ -17,13 +16,27 @@ pb_field() { swift "$READ" 2>/dev/null | grep "^$1:" | cut -d' ' -f2-; }
 # 注入
 inject() { swift "$INJECT" "$1" "$2" >/dev/null 2>&1; }
 
+# 动态发现 Debug 构建产物二进制路径（不硬编码 DerivedData hash）。
+discover_binary() {
+  local settings
+  settings="$(xcodebuild -project "$ROOT/mac-tools/mac-tools.xcodeproj" \
+    -scheme mac-tools -configuration Debug -showBuildSettings 2>/dev/null)"
+  local bpd
+  bpd="$(printf '%s\n' "$settings" | awk -F ' = ' '/BUILT_PRODUCTS_DIR/{print $2; exit}')"
+  if [[ -n "$bpd" && -x "$bpd/mac-tools.app/Contents/MacOS/mac-tools" ]]; then
+    printf '%s\n' "$bpd/mac-tools.app/Contents/MacOS/mac-tools"
+    return 0
+  fi
+  return 1
+}
+
 echo "=== 启动 App ==="
 pkill -x mac-tools 2>/dev/null; sleep 1
 # 清理上次运行残留的 UserDefaults，确保 autoCleanEnabled 默认 true。
 defaults delete com.mason.mac-tools autoCleanEnabled 2>/dev/null
 rm -f "$TMPDIR/mac-tools-debug.log"
 # 直接跑二进制：`open` 对 ad-hoc 签名的 LSUIElement app 可能因 LaunchServices 缓存启动失败。
-BIN="/Users/masonxhuang/Library/Developer/Xcode/DerivedData/mac-tools-hgdndpsoygppwsapdachqzqmtleb/Build/Products/Debug/mac-tools.app/Contents/MacOS/mac-tools"
+BIN="$(discover_binary)" || { echo "ERROR: 找不到 Debug 构建产物，请先 xcodebuild build" >&2; exit 1; }
 "$BIN" >/dev/null 2>&1 &
 APP_PID=$!
 sleep 2

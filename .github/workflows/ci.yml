@@ -45,11 +45,13 @@ jobs:
             -o /tmp/mt_unit_tests
           /tmp/mt_unit_tests
 
-      - name: Lint (Swift compiler warnings)
+      - name: Capture build warnings
+        if: always()
         run: |
-          set -o pipefail
+          # 收集 build 步骤产生的警告（非阻断；build 已在上一步编译）。
           xcodebuild -project mac-tools/mac-tools.xcodeproj \
             -scheme mac-tools \
             -configuration Debug \
             -destination 'generic/platform=macOS' \
-            build 2>&1 | grep -E "warning:" | grep -v "AppIntents" || true
+            build 2>&1 | grep -E "warning:" | grep -v "AppIntents" | tee build-warnings.txt || true
+          echo "::notice::Build warnings captured to build-warnings.txt"

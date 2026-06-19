@@ -42,7 +42,7 @@ rm -rf "$ARCHIVE_PATH"
 rm -rf "$ROOT/build/Release"
 mkdir -p "$output"
 
-# Archive（Release 配置，universal macOS）
+# Archive（Release 配置，universal macOS: arm64 + x86_64）
 echo "=== xcodebuild archive ==="
 xcodebuild \
   -project "$PROJECT" \
@@ -51,9 +51,11 @@ xcodebuild \
   -archivePath "$ARCHIVE_PATH" \
   -destination 'generic/platform=macOS' \
   archive \
-  CODE_SIGNING_ALLOWED=NO \
-  CODE_SIGNING_REQUIRED=NO \
-  CODE_SIGN_IDENTITY=""
+  ARCHS="arm64 x86_64" \
+  ONLY_ACTIVE_ARCH=NO \
+  CODE_SIGN_IDENTITY="-" \
+  CODE_SIGNING_ALLOWED=YES \
+  CODE_SIGNING_REQUIRED=NO
 
 # 从 archive 导出 .app
 echo "=== export app ==="

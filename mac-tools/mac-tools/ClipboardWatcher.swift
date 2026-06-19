@@ -64,16 +64,16 @@ final class ClipboardWatcher {
     }
 
     private func tick() {
-        // 后台线程：仅读 changeCount（轻量），把判断+基线更新+清理派发到主线程串行化。
+        // 后台线程：仅读 changeCount（轻量且线程安全），把全部判断+基线更新派发到主线程串行化，
+        // 消除 lastObservedChangeCount / isEnabled 的跨线程数据竞争。
         let current = pasteboard.changeCount
-        guard current != lastObservedChangeCount else { return }
-
         DispatchQueue.main.async { [weak self] in
             self?.handleChange(current: current)
         }
     }
 
     /// 主线程执行：判断变化来源，更新基线，按开关触发清理。
+    /// 全部共享状态访问（lastObservedChangeCount / cleaner.lastSelfChangeCount / isEnabled）在此串行化。
     private func handleChange(current: Int) {
         guard current != lastObservedChangeCount else { return }
 
