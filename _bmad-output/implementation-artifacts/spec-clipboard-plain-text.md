@@ -2,7 +2,7 @@
 title: '剪贴板纯文本清理器'
 type: 'feature'
 created: '2026-06-19'
-status: 'in-review'
+status: 'done'
 context: []
 ---
 
@@ -112,3 +112,53 @@ rich 类型集合（UTI）：`public.rtf`、`public.html`、`com.apple.flat-rtfd
 - 关闭自动清理后复制富文本：粘贴仍带格式；按 ⌘⇧K 后再粘贴：纯文本。
 - 活动监视器观察稳态 CPU≈0、内存低位。
 - 系统设置 → 通用 → 登录项可见本 App。
+## Suggested Review Order
+
+**入口与串联**
+
+- 菜单栏 agent 入口：手动启动 NSApplication + accessory 策略，绕开 storyboard
+  [`main.swift:1`](../../mac-tools/mac-tools/main.swift#L1)
+
+- 组装 statusItem + 菜单 + watcher + 热键 + UserDefaults 持久化
+  [`AppDelegate.swift:44`](../../mac-tools/mac-tools/AppDelegate.swift#L44)
+
+- 自动清理开关持久化（UserDefaults，唯一运行时磁盘写入点）
+  [`AppDelegate.swift:33`](../../mac-tools/mac-tools/AppDelegate.swift#L33)
+
+**核心清理逻辑**
+
+- 去格式主流程：isPlainTextOnly 跳过 → 提取 → clearContents+setString 写回
+  [`ClipboardCleaner.swift:46`](../../mac-tools/mac-tools/ClipboardCleaner.swift#L46)
+
+- 富文本类型检测（rich UTI 集合）
+  [`ClipboardCleaner.swift:35`](../../mac-tools/mac-tools/ClipboardCleaner.swift#L35)
+
+- RTF/RTFD/HTML → 纯文本提取
+  [`ClipboardCleaner.swift:80`](../../mac-tools/mac-tools/ClipboardCleaner.swift#L80)
+
+**自动监听**
+
+- GCD timer 轮询 changeCount，后台读 + 主线程串行化判断
+  [`ClipboardWatcher.swift:66`](../../mac-tools/mac-tools/ClipboardWatcher.swift#L66)
+
+- 变化处理：自身写回跳过 + 开关控制 + 基线同步
+  [`ClipboardWatcher.swift:77`](../../mac-tools/mac-tools/ClipboardWatcher.swift#L77)
+
+- isEnabled didSet：关→开基线重置为当前 changeCount
+  [`ClipboardWatcher.swift:30`](../../mac-tools/mac-tools/ClipboardWatcher.swift#L30)
+
+**手动快捷键**
+
+- Carbon RegisterEventHotKey 桥接 ⌘⇧K，含 OSStatus 检查
+  [`HotKeyRegistry.swift:33`](../../mac-tools/mac-tools/HotKeyRegistry.swift#L33)
+
+- @convention(c) 回调，dispatch 回主线程
+  [`HotKeyRegistry.swift:94`](../../mac-tools/mac-tools/HotKeyRegistry.swift#L94)
+
+**外设**
+
+- 单元测试（无 XCTest，swiftc 可跑，I/O Matrix 全覆盖）
+  [`tests/main.swift:1`](../../tests/main.swift#L1)
+
+- e2e 验收脚本（Swift helper 注入富文本 + 读回验证）
+  [`scripts/verify-clipboard.sh:1`](../../scripts/verify-clipboard.sh#L1)
