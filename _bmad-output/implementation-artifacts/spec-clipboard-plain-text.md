@@ -1,0 +1,101 @@
+---
+title: '剪贴板纯文本清理器'
+type: 'feature'
+created: '2026-06-19'
+status: 'draft'
+context: []
+---
+
+<frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
+
+## Intent
+
+**Problem:** 从浏览器、Word、邮件等富文本来源复制时，剪贴板携带 RTF/RTFD/HTML 等格式，粘贴到富文本编辑器会带入不需要的字体、颜色、链接，干扰写作与排版。
+
+**Approach:** 做一个 macOS 菜单栏常驻小工具（LSUIElement，无窗口无 Dock 图标，极低后台占用）。自动模式监听剪贴板变化，复制后自动把富文本去格式化为纯文本写回；同时提供全局快捷键 ⌘⇧K 手动触发一次清理。菜单栏提供"清理剪贴板 ⌘⇧K"项与"自动清理"勾选项。支持开机自启动。
+
+## Boundaries & Constraints
+
+**Always:**
+- 只写回 `public.utf8-plain-text` 一个类型；读富文本用 Foundation `NSAttributedString(data:options:documentAttributes:)`，按数据实际类型（RTF/RTFD/HTML）解析后取 `.string`。
+- 写回前先 `clearContents()` 再 `setString(_:forType: .string)`。
+- 已是纯文本（`types` 中不含 `public.rtf` / `public.html` / `com.apple.flat-rtfd` 任一 rich 类型）时跳过，不写回、不改变 changeCount。
+- 写回后立即把 `NSPasteboard.general.changeCount` 存入本地 `lastSelfChangeCount`，下一轮轮询若变化来自自身写回则跳过，避免自循环。
+- 自动模式用 GCD `DispatchSourceTimer` 轮询 `changeCount`，间隔 1.0s（响应足够、最省电），在全局 queue 触发后 dispatch 回主线程操作 pasteboard。
+- 菜单栏用 `NSStatusBar.system.statusItem` + `NSMenu`；勾选项用 `menuItem.state = .on/.off`。
+- 开机自启动用 `SMAppService.mainApp()`（ServiceManagement，macOS 13+）。
+- App 非沙盒、零 TCC 权限需求（剪贴板读写与 Carbon 热键注册均不触发 TCC）。
+
+**Ask First:**
+- 全局快捷键 ⌘⇧K 的实现方式：倾向自写 Carbon `RegisterEventHotKey` 桥接（无第三方依赖）；若你更想用第三方库 HotKey（soffes/HotKey）省事，需你拍板。两者都不触发 TCC。
+- 图标：菜单栏图标用什么（SF Symbol 如 `doc.text.magnifyingglass`、自定义 PDF、或纯文字标题）？默认先用 SF Symbol `text.alignleft`，你可指定。
+
+**Never:**
+- 不做剪贴板历史记录、不做片段管理、不做多剪贴板——只做"去格式写回"这一件事。
+- 不用 `NSEvent.addGlobalMonitorForEvents` 做快捷键（不可消费事件、触发输入监控 TCC）。
+- 不用已废弃的 `SMLoginItemSetEnabled`。
+- 不显示任何窗口、不占 Dock 位（`LSUIElement=true`）。
+- 不做剪贴板内容统计/计数展示（超出本工具范围）。
+
+## I/O & Edge-Case Matrix
+
+| Scenario | Input / State | Expected Output / Behavior | Error Handling |
+|----------|--------------|---------------------------|----------------|
+| 复制富文本（带 RTF） | pasteboard 含 `public.rtf` + `public.utf8-plain-text` | 清掉 rich 类型，只剩 `public.utf8-plain-text`，内容为去格式纯文本 | N/A |
+| 复制 HTML（浏览器） | pasteboard 含 `public.html` + plain | 同上，HTML 经 `NSAttributedString(html:)` 解析取 `.string` | 解析失败则保留原 plain 文本不写回 |
+| 已是纯文本 | `types` 仅含 `public.utf8-plain-text`，无 rich 类型 | 跳过，不写回，changeCount 不变 | N/A |
+| 空剪贴板 | `clearContents` 后无内容 | 跳过 | N/A |
+| 自动模式关闭时复制富文本 | 自动清理未勾选 | 不自动清理；仅 ⌘⇧K 手动触发时清理 | N/A |
+| 手动快捷键触发 | 任意时刻按 ⌘⇧K | 立即对当前剪贴板执行一次清理（无论自动开关） | 当前无富文本则无变化 |
+| 自身写回后下一轮轮询 | changeCount == lastSelfChangeCount | 跳过本次，不重复清理 | N/A |
+| RTFD 带附件 | `com.apple.flat-rtfd` | `NSAttributedString(rtfd:)` 取 `.string`，丢弃附件 | 解析失败则保留 plain 不写回 |
+
+</frozen-after-approval>
+
+## Code Map
+
+- `mac-tools.xcodeproj` — Xcode 项目（macOS App target，Swift，非沙盒，部署目标 macOS 13）。
+- `Info.plist` — `LSUIElement=true`；应用名、bundle id。
+- `Sources/AppDelegate.swift` — `applicationDidFinishLaunching`：建 `NSStatusItem` + `NSMenu`，启动轮询定时器，注册全局热键，初始化 `SMAppService` 状态。
+- `Sources/ClipboardCleaner.swift` — 核心清理逻辑：读 `types` 判定是否需清理 → 从 rich 数据提取纯文本 → `clearContents` + `setString` 写回 → 更新 `lastSelfChangeCount`。暴露 `cleanOnce()` 与 `isPlainTextOnly()`。
+- `Sources/ClipboardWatcher.swift` — GCD `DispatchSourceTimer` 轮询 `changeCount`，变化时调 `ClipboardCleaner`（自动开关开启时），含自身写回跳过逻辑。
+- `Sources/HotKeyRegistry.swift` — Carbon `RegisterEventHotKey`/`InstallEventHandler` 桥接，注册 ⌘⇧K，回调 dispatch 回主线程触发 `cleanOnce()`。
+- `Sources/AutoStart.swift` — `SMAppService.mainApp()` 注册/注销/状态查询封装，供菜单调用。
+
+## Tasks & Acceptance
+
+**Execution:**
+- [ ] `mac-tools.xcodeproj` + `Info.plist` -- 创建 macOS App target，设 `LSUIElement=true`、部署目标 macOS 13、非沙盒、应用名 "Mac Tools" -- 工程骨架
+- [ ] `Sources/ClipboardCleaner.swift` -- 实现 rich 类型检测、RTF/RTFD/HTML → 纯文本提取、`clearContents`+`setString` 写回、自身写回 changeCount 记录 -- 核心功能
+- [ ] `Sources/ClipboardWatcher.swift` -- GCD timer 1.0s 轮询 changeCount，自动开关控制，自身写回跳过 -- 自动模式
+- [ ] `Sources/HotKeyRegistry.swift` -- Carbon 全局热键注册 ⌘⇧K，回调触发清理 -- 手动模式
+- [ ] `Sources/AutoStart.swift` -- SMAppService 注册/注销/状态 -- 开机自启
+- [ ] `Sources/AppDelegate.swift` -- 组装 statusItem + 菜单（清理项带 ⌘⇧K 提示、自动清理勾选项、退出）、启动 watcher、注册热键、同步 SMAppService 状态 -- 串联入口
+
+**Acceptance Criteria:**
+- Given 从浏览器复制一段带格式的文字，when 自动清理开启，then 1 秒内粘贴到富文本编辑器只得纯文本、无字体颜色。
+- Given 自动清理关闭，when 按 ⌘⇧K，then 当前剪贴板立即变为纯文本。
+- Given 剪贴板已是纯文本，when 轮询触发，then 不写回、changeCount 不变。
+- Given 自动清理菜单项，when 点击切换，then 勾选状态立即更新且自动行为随之开关。
+- Given App 启动，when 查看系统设置登录项，then 可见本 App 条目，状态与 `SMAppService.status` 一致。
+- Given App 运行，when 查看活动监视器，then 无窗口、无 Dock 图标，稳态内存与 CPU 极低。
+- Given 退出 App，when 全局按 ⌘⇧K，then 不再触发（热键已注销）。
+
+## Design Notes
+
+自身写回跳过：写回后 `lastSelfChangeCount = pb.changeCount`；轮询发现 `pb.changeCount != lastObserved` 时，若 `== lastSelfChangeCount` 则视为自身写回，更新 `lastObserved` 后跳过；否则执行清理。这避免"自动清理 → changeCount 变 → 又触发清理"的死循环。
+
+rich 类型集合（UTI）：`public.rtf`、`public.html`、`com.apple.flat-rtfd`。检测时只要 `types` 含其中任一即需清理。
+
+## Verification
+
+**Commands:**
+- `xcodebuild -project mac-tools.xcodeproj -scheme mac-tools -configuration Debug build` -- expected: BUILD SUCCEEDED
+- `xcodebuild -project mac-tools.xcodeproj test` -- expected: 单元测试通过（ClipboardCleaner 的 I/O Matrix 用例）
+
+**Manual checks:**
+- 启动 App：菜单栏出现图标、无 Dock 图标、无窗口。
+- 从 Safari/Word 复制富文本，粘贴到 Notes：只剩纯文本。
+- 关闭自动清理后复制富文本：粘贴仍带格式；按 ⌘⇧K 后再粘贴：纯文本。
+- 活动监视器观察稳态 CPU≈0、内存低位。
+- 系统设置 → 通用 → 登录项可见本 App。
