@@ -65,7 +65,7 @@ mkdir -p "$STAGE_DIR"
 cp -R "$APP_IN_ARCHIVE" "$STAGE_DIR/"
 
 ZIP_NAME="mac-tools-${version}-macos-universal.zip"
-( cd "$STAGE_DIR" && zip -qrSy "$ROOT/$output/$ZIP_NAME" "$APP_NAME.app" )
+( cd "$STAGE_DIR" && zip -qry "$ROOT/$output/$ZIP_NAME" "$APP_NAME.app" )
 
 # sha256
 ( cd "$ROOT/$output" && shasum -a 256 "$ZIP_NAME" > sha256sums.txt )

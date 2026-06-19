@@ -1,0 +1,1 @@
+967db9873d87a883a314e589cd1340ba58862d47451c0a86e7094cb18538650e  mac-tools-v0.1.0-macos-universal.zip
