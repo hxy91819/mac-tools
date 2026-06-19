@@ -1,0 +1,44 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-added-large-files
+        args: ["--maxkb=1024"]
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  - repo: local
+    hooks:
+      - id: gitleaks-staged
+        name: gitleaks staged secret scan
+        entry: gitleaks protect --staged --redact --no-banner
+        language: system
+        pass_filenames: false
+
+      - id: forbid-xcode-user-state
+        name: forbid Xcode user state files
+        entry: bash -c 'if git ls-files --error-unmatch "**/*.xcuserstate" >/dev/null 2>&1; then echo "ERROR: xcuserstate tracked" >&2; exit 1; fi' --
+        language: system
+        pass_filenames: false
+
+      - id: forbid-deriveddata
+        name: forbid DerivedData in tree
+        entry: bash -c 'if find . -path ./.git -prune -o -name "DerivedData" -print | grep -q DerivedData; then echo "ERROR: DerivedData present" >&2; exit 1; fi' --
+        language: system
+        pass_filenames: false
+
+      - id: swift-build
+        name: xcodebuild Debug build
+        entry: bash -c 'xcodebuild -project mac-tools/mac-tools.xcodeproj -scheme mac-tools -configuration Debug build >/dev/null' --
+        language: system
+        pass_filenames: false
+        files: ^mac-tools/mac-tools/.*\.swift$
+
+      - id: swift-unit-tests
+        name: swift unit tests
+        entry: bash -c 'xcrun swiftc -target arm64-apple-macos13 -sdk "$(xcrun --show-sdk-path)" -framework AppKit mac-tools/mac-tools/ClipboardCleaner.swift tests/main.swift -o /tmp/mt_unit_tests && /tmp/mt_unit_tests' --
+        language: system
+        pass_filenames: false
+        files: ^(mac-tools/mac-tools/ClipboardCleaner\.swift|tests/main\.swift)$
