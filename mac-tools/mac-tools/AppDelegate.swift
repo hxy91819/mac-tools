@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var statusItem: NSStatusItem!
     private var autoCleanMenuItem: NSMenuItem!
+    private var launchAtLoginMenuItem: NSMenuItem!
 
     // MARK: - 持久化（唯一运行时磁盘写入点）
 
@@ -89,6 +90,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         autoCleanMenuItem.target = self
         autoCleanMenuItem.state = autoCleanEnabled ? .on : .off
 
+        // 开机启动勾选项。需代码签名（Development Team），否则注册失败。
+        launchAtLoginMenuItem = menu.addItem(
+            withTitle: "开机启动",
+            action: #selector(toggleLaunchAtLogin),
+            keyEquivalent: ""
+        )
+        launchAtLoginMenuItem.target = self
+        launchAtLoginMenuItem.state = autoStart.isEnabled ? .on : .off
+
         menu.addItem(.separator())
 
         let quitItem = menu.addItem(
@@ -120,5 +130,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 切换自动清理开关。
     @objc private func toggleAutoClean() {
         autoCleanEnabled.toggle()
+    }
+
+    /// 切换开机启动。注册/注销 SMAppService login item。
+    /// 首次注册若需用户批准，AutoStart 会打开系统设置引导。
+    @objc private func toggleLaunchAtLogin() {
+        do {
+            if autoStart.isEnabled {
+                try autoStart.disable()
+            } else {
+                _ = try autoStart.enable()
+            }
+        } catch {
+            // 注册/注销失败（如未设 Development Team）：保持原状态，刷新勾选。
+        }
+        launchAtLoginMenuItem.state = autoStart.isEnabled ? .on : .off
     }
 }
