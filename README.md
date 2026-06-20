@@ -30,8 +30,8 @@ Run the binary directly (ad-hoc signed LSUIElement apps may not launch via
 `open` due to LaunchServices caching):
 
 ```sh
-# after build, locate under DerivedData/.../Build/Products/Debug/mac-tools.app
-mac-tools.app/Contents/MacOS/mac-tools
+# after build, locate under DerivedData/.../Build/Products/Debug/MacTools.app
+MacTools.app/Contents/MacOS/MacTools
 ```
 
 ## Tests

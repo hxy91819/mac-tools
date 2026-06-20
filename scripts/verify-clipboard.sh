@@ -23,15 +23,15 @@ discover_binary() {
     -scheme mac-tools -configuration Debug -showBuildSettings 2>/dev/null)"
   local bpd
   bpd="$(printf '%s\n' "$settings" | awk -F ' = ' '/BUILT_PRODUCTS_DIR/{print $2; exit}')"
-  if [[ -n "$bpd" && -x "$bpd/mac-tools.app/Contents/MacOS/mac-tools" ]]; then
-    printf '%s\n' "$bpd/mac-tools.app/Contents/MacOS/mac-tools"
+  if [[ -n "$bpd" && -x "$bpd/MacTools.app/Contents/MacOS/MacTools" ]]; then
+    printf '%s\n' "$bpd/MacTools.app/Contents/MacOS/MacTools"
     return 0
   fi
   return 1
 }
 
 echo "=== 启动 App ==="
-pkill -x mac-tools 2>/dev/null; sleep 1
+pkill -x MacTools 2>/dev/null; sleep 1
 # 清理上次运行残留的 UserDefaults，确保 autoCleanEnabled 默认 true。
 defaults delete com.mason.mac-tools autoCleanEnabled 2>/dev/null
 rm -f "$TMPDIR/mac-tools-debug.log"
@@ -84,7 +84,7 @@ if [[ "$(pb_field HASRTF)" == "yes" ]]; then ok "App 退出后富文本保留"; 
 
 echo ""
 echo "=== 清理 ==="
-pkill -x mac-tools 2>/dev/null
+pkill -x MacTools 2>/dev/null
 swift "$READ" >/dev/null 2>&1
 # 清理测试期间可能写入的 UserDefaults 状态，避免污染下次运行。
 defaults delete com.mason.mac-tools autoCleanEnabled 2>/dev/null

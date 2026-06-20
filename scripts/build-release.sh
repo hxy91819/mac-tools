@@ -32,7 +32,8 @@ done
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PROJECT="$ROOT/mac-tools/mac-tools.xcodeproj"
 ARCHIVE_PATH="$ROOT/build/mac-tools.xcarchive"
-APP_NAME="mac-tools"
+APP_NAME="MacTools"
+SCHEME="mac-tools"
 
 echo "INFO: version=$version"
 echo "INFO: project=$PROJECT"
@@ -46,7 +47,7 @@ mkdir -p "$output"
 echo "=== xcodebuild archive ==="
 xcodebuild \
   -project "$PROJECT" \
-  -scheme "$APP_NAME" \
+  -scheme "$SCHEME" \
   -configuration Release \
   -archivePath "$ARCHIVE_PATH" \
   -destination 'generic/platform=macOS' \
@@ -66,7 +67,7 @@ STAGE_DIR="$ROOT/build/Release/stage"
 mkdir -p "$STAGE_DIR"
 cp -R "$APP_IN_ARCHIVE" "$STAGE_DIR/"
 
-ZIP_NAME="mac-tools-${version}-macos-universal.zip"
+ZIP_NAME="MacTools-${version}-macos-universal.zip"
 ( cd "$STAGE_DIR" && zip -qry "$ROOT/$output/$ZIP_NAME" "$APP_NAME.app" )
 
 # sha256
