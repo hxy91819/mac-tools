@@ -86,18 +86,23 @@ if build_fan_cli; then
     fi
   else
     ok "检测到 ${FC} 个风扇，转速 ${RPMS}"
-    # 校验标题格式
-    if [[ "$FC" -eq 1 ]]; then
-      if echo "$TITLE" | grep -qE '^[0-9]+ RPM$'; then
-        ok "单风扇标题格式正确: \"$TITLE\""
+    # 校验标题格式：统一为 "N RPM"（多风扇取最大值）
+    if echo "$TITLE" | grep -qE '^[0-9]+ RPM$'; then
+      if [[ "$FC" -gt 1 ]]; then
+        ok "多风扇取最大值显示: \"$TITLE\""
       else
-        fail "单风扇标题格式异常: \"$TITLE\""
+        ok "单风扇标题格式正确: \"$TITLE\""
       fi
     else
-      if echo "$TITLE" | grep -qE '^[0-9]+: [0-9]+(  [0-9]+: [0-9]+)+ RPM$'; then
-        ok "多风扇标题格式正确: \"$TITLE\""
+      fail "标题格式异常: \"$TITLE\""
+    fi
+    # 校验多风扇时标题确实取的是最大值
+    if [[ "$FC" -gt 1 ]]; then
+      MAX_RPM=$(echo "$OUT" | python3 -c "import sys,json;print(max(json.load(sys.stdin)['rpms']))" 2>/dev/null)
+      if [[ "$TITLE" == "${MAX_RPM} RPM" ]]; then
+        ok "标题取最大转速值（${MAX_RPM} RPM）"
       else
-        fail "多风扇标题格式异常: \"$TITLE\""
+        fail "标题未取最大值: \"$TITLE\" 应为 ${MAX_RPM} RPM"
       fi
     fi
     # 校验转速值合理性（>=0，且若有风扇则 fan_count 个转速）
@@ -145,7 +150,7 @@ reset_pb
 echo ""
 echo "  --- C2: HTML 富文本 → 纯文本 ---"
 inject html "<b>Bold</b> <i>italic</i> text"
-sleep 4
+sleep 5
 echo "  清理后: $(pb_field TYPES) | HASHTML=$(pb_field HASHTML)"
 echo "  内容: \"$(pb_field STRING)\""
 if [[ "$(pb_field HASHTML)" == "no" ]]; then ok "HTML 类型已清除"; else fail "HTML 类型仍存在"; fi

@@ -12,15 +12,12 @@ struct FanSample {
     /// 将转速格式化为菜单栏标题（纯函数，无 UI 依赖，可单元测试）。
     /// - 无风扇 → "无风扇"
     /// - 单风扇（含停转 0）→ "N RPM"
-    /// - 多风扇 → "1: N1  2: N2 RPM"
+    /// - 多风扇 → 取最大转速，显示 "N RPM"（多风扇取较高值代表整体负载）
     var title: String {
         if rpms.isEmpty {
             return "无风扇"
-        } else if rpms.count == 1 {
-            return "\(rpms[0]) RPM"
         } else {
-            let parts = rpms.enumerated().map { "\($0 + 1): \($1)" }
-            return parts.joined(separator: "  ") + " RPM"
+            return "\(rpms.max() ?? 0) RPM"
         }
     }
 }

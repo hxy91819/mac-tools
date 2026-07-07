@@ -336,14 +336,14 @@ test("fanTitle_单风扇停转转速0") {
     assertEqual(s.title, "0 RPM")
 }
 
-test("fanTitle_多风扇正常") {
+test("fanTitle_多风扇取最大值") {
     let s = FanSample(rpms: [1352, 1463])
-    assertEqual(s.title, "1: 1352  2: 1463 RPM")
+    assertEqual(s.title, "1463 RPM")
 }
 
-test("fanTitle_多风扇含停转") {
+test("fanTitle_多风扇含停转取最大值") {
     let s = FanSample(rpms: [0, 1463])
-    assertEqual(s.title, "1: 0  2: 1463 RPM")
+    assertEqual(s.title, "1463 RPM")
 }
 
 // MARK: - 结果
