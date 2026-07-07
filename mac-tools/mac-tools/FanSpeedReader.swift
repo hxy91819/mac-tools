@@ -79,13 +79,30 @@ final class FanSpeedReader {
         }
         guard result == 0 else { return nil }  // 键不存在
 
-        // flt 类型：解析 IEEE-754 float。
-        guard keyData.keyInfo.dataType == 1718383648 else { return nil }
-        var f: Float = 0
-        withUnsafeMutableBytes(of: &keyData.bytes) { ptr in
-            guard let base = ptr.baseAddress else { return }
-            memcpy(&f, base, 4)
+        let dataType = keyData.keyInfo.dataType
+        var rpm: Double = 0
+
+        if dataType == 1718383648 {
+            // flt 类型：IEEE-754 float（Apple Silicon 风扇键）
+            var f: Float = 0
+            withUnsafeMutableBytes(of: &keyData.bytes) { ptr in
+                guard let base = ptr.baseAddress else { return }
+                memcpy(&f, base, 4)
+            }
+            rpm = Double(f)
+        } else if dataType == 1718641970 {
+            // fpe2 类型：定点 15.2，2 字节大端（部分 Intel Mac 风扇键）
+            var raw = 0
+            withUnsafeMutableBytes(of: &keyData.bytes) { ptr in
+                guard let base = ptr.baseAddress else { return }
+                let b0 = base.load(as: UInt8.self)
+                let b1 = base.advanced(by: 1).load(as: UInt8.self)
+                raw = (Int(b0) << 8) | Int(b1)
+            }
+            rpm = Double(raw) / 4.0
+        } else {
+            return nil  // 未知类型，跳过
         }
-        return Fan(index: index, rpm: Int(f))
+        return Fan(index: index, rpm: Int(rpm))
     }
 }

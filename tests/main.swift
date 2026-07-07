@@ -286,6 +286,19 @@ test("stripMarkdown_无Markdown原样返回") {
     assertEqual(r, s)
 }
 
+test("stripMarkdown_snake_case下划线保留") {
+    // snake_case 标识符的下划线不应被误判为 Markdown 斜体而删除。
+    let s = "foo_bar_baz"
+    let r = ClipboardCleaner.stripMarkdown(s)
+    assertEqual(r, "foo_bar_baz")
+}
+
+test("stripMarkdown_多词snake_case保留") {
+    let s = "hello_world test_case_value"
+    let r = ClipboardCleaner.stripMarkdown(s)
+    assertEqual(r, "hello_world test_case_value")
+}
+
 test("deepCleanOnce_写回并更新changeCount") {
     let pb = makePasteboard()
     let cleaner = ClipboardCleaner(pasteboard: pb)

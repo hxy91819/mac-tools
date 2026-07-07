@@ -61,8 +61,12 @@ kern_return_t SMCClose(io_connect_t conn);
 kern_return_t SMCReadKey(io_connect_t conn, const char *key, SMCKeyData_t *val);
 
 // 读取 SMC 键并按 flt（IEEE-754 float）解析为 double。
-// 风扇转速键（F0Ac/F1Ac）均为 flt 类型。失败或类型不符返回 0.0。
+// 风扇转速键（F0Ac/F1Ac）在 Apple Silicon 上为 flt 类型。失败或类型不符返回 0.0。
 double SMCGetFloatValue(io_connect_t conn, const char *key);
+
+// 读取 SMC 键并按 fpe2（定点 15.2，2 字节）解析为 double。
+// 风扇转速键在部分 Intel Mac 上为 fpe2 类型。失败或类型不符返回 0.0。
+double SMCGetFPE2Value(io_connect_t conn, const char *key);
 
 // 读取 SMC 键并按单字节无符号整数（ui8）解析。
 // 风扇数量键 FNum 为此类型。失败返回 -1。

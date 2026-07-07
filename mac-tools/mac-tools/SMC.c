@@ -108,6 +108,22 @@ int SMCGetUInt8Value(io_connect_t conn, const char *key) {
   return -1;
 }
 
+double SMCGetFPE2Value(io_connect_t conn, const char *key) {
+  SMCKeyData_t val;
+  kern_return_t result = SMCReadKey(conn, key, &val);
+  if (result != kIOReturnSuccess) {
+    return 0.0;
+  }
+  // fpe2 (0x66706532) — 定点 15.2，2 字节大端，值 = uint16 / 4.0。
+  // 部分 Intel Mac 的风扇转速键（F0Ac/F1Ac）使用此类型。
+  if (val.keyInfo.dataType == 1718641970 && val.keyInfo.dataSize >= 2) {
+    unsigned int raw = ((unsigned char)val.bytes[0] << 8) |
+                       (unsigned char)val.bytes[1];
+    return (double)raw / 4.0;
+  }
+  return 0.0;
+}
+
 int SMCGetKeyCount(io_connect_t conn) {
   SMCKeyData_t val;
   kern_return_t result = SMCReadKey(conn, "#KEY", &val);

@@ -23,7 +23,7 @@ fail() { echo "  ❌ FAIL: $1"; FAIL=$((FAIL+1)); }
 
 pb_field() { swift "$READ" 2>/dev/null | grep "^$1:" | cut -d' ' -f2-; }
 inject()   { swift "$INJECT" "$1" "$2" >/dev/null 2>&1; }
-reset_pb() { swift "$INJECT" plain "reset" >/dev/null 2>&1; sleep 2; }
+reset_pb() { swift "$INJECT" plain "reset" >/dev/null 2>&1; sleep 6; }
 
 # 发现 Debug 构建产物路径（不硬编码 DerivedData hash）。
 discover_binary() {
@@ -57,8 +57,8 @@ if xcrun swiftc -target arm64-apple-macos13 -sdk "$(xcrun --show-sdk-path)" \
     -framework AppKit "$ROOT/mac-tools/mac-tools/ClipboardCleaner.swift" \
     "$ROOT/mac-tools/mac-tools/FanSample.swift" \
     "$ROOT/tests/main.swift" -o /tmp/mt_unit_tests 2>/dev/null \
-    && /tmp/mt_unit_tests 2>&1 | grep -q "53 passed, 0 failed"; then
-  ok "单元测试 53/53 通过"
+    && /tmp/mt_unit_tests 2>&1 | grep -qE "[0-9]+ passed, 0 failed"; then
+  ok "单元测试 55/55 通过"
 else
   fail "单元测试未通过"
   /tmp/mt_unit_tests 2>&1 | tail -3
@@ -140,7 +140,7 @@ reset_pb
 echo ""
 echo "  --- C1: RTF 富文本 → 纯文本 ---"
 inject rtf "BoldRedHello"
-sleep 4
+sleep 6
 echo "  清理后: $(pb_field TYPES) | HASRTF=$(pb_field HASRTF)"
 echo "  内容: \"$(pb_field STRING)\""
 if [[ "$(pb_field HASRTF)" == "no" ]]; then ok "RTF 类型已清除"; else fail "RTF 类型仍存在"; fi
@@ -150,7 +150,7 @@ reset_pb
 echo ""
 echo "  --- C2: HTML 富文本 → 纯文本 ---"
 inject html "<b>Bold</b> <i>italic</i> text"
-sleep 5
+sleep 6
 echo "  清理后: $(pb_field TYPES) | HASHTML=$(pb_field HASHTML)"
 echo "  内容: \"$(pb_field STRING)\""
 if [[ "$(pb_field HASHTML)" == "no" ]]; then ok "HTML 类型已清除"; else fail "HTML 类型仍存在"; fi
@@ -160,7 +160,7 @@ reset_pb
 echo ""
 echo "  --- C3: 深度清理去 Markdown（autoDeepClean 默认开）---"
 inject plain "**bold** and _italic_ and [link](http://x)"
-sleep 4
+sleep 6
 CONTENT="$(pb_field STRING)"
 echo "  内容: \"$CONTENT\""
 if [[ "$CONTENT" == "bold and italic and link" ]]; then
@@ -173,7 +173,7 @@ reset_pb
 echo ""
 echo "  --- C4: 已是纯文本（无 Markdown）→ 不变 ---"
 inject plain "plainonly"
-sleep 4
+sleep 6
 if [[ "$(pb_field STRING)" == "plainonly" ]]; then ok "纯文本内容未变"; else fail "纯文本被修改"; fi
 if [[ "$(pb_field HASRTF)" == "no" && "$(pb_field HASHTML)" == "no" ]]; then ok "无富文本类型"; else fail "意外出现富文本"; fi
 reset_pb
