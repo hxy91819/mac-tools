@@ -128,7 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let menu = NSMenu()
 
-        // 手动清理项，右侧标注快捷键 ⌘⇧K。
+        // 手动清理项，右侧标注快捷键 ⌘⇧K（单击常规，双击叠加深度）。
         let cleanItem = menu.addItem(
             withTitle: "清理剪贴板",
             action: #selector(cleanNow),
@@ -138,15 +138,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         cleanItem.keyEquivalentModifierMask = [.command, .shift]
         cleanItem.keyEquivalent = "k"
 
-        // 深度清理（去 Markdown）项，快捷键 ⌘⇧D。
+        // 深度清理（去 Markdown）项：菜单点击触发，无快捷键（双击 ⌘⇧K 可替代）。
         let deepCleanItem = menu.addItem(
             withTitle: "深度清理（去 Markdown）",
             action: #selector(deepCleanNow),
             keyEquivalent: ""
         )
         deepCleanItem.target = self
-        deepCleanItem.keyEquivalentModifierMask = [.command, .shift]
-        deepCleanItem.keyEquivalent = "d"
 
         menu.addItem(.separator())
 
@@ -212,30 +210,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - 热键
 
+    /// 上次 ⌘⇧K 触发时间，用于双击检测。两次间隔 < 0.4s 视为双击，叠加深度清理。
+    private var lastCleanKeyTime: Date = .distantPast
+
     private func setupHotKey() {
         hotKey.onTrigger = { [weak self] id in
             switch id {
             case 1:
-                self?.cleanNow()
-            case 2:
-                self?.deepCleanNow()
+                self?.cleanKeyTriggered()
             default:
                 break
             }
         }
-        // id 1 = ⌘⇧K（常规清理），id 2 = ⌘⇧D（深度清理）。
+        // id 1 = ⌘⇧K。单击常规清理，双击（<0.4s）叠加深度清理。⌘⇧D 已移除。
         hotKey.register(keyCode: UInt32(kVK_ANSI_K), modifiers: UInt32(cmdKey | shiftKey), id: 1)
-        hotKey.register(keyCode: UInt32(kVK_ANSI_D), modifiers: UInt32(cmdKey | shiftKey), id: 2)
     }
 
     // MARK: - 动作
 
-    /// 手动触发一次清理（菜单点击或 ⌘⇧K）。无论自动开关状态都执行。
+    /// ⌘⇧K 触发逻辑（方案 B）：
+    /// - 单击：立即执行常规清理（零延迟）。
+    /// - 双击（<0.4s）：在常规清理基础上叠加深度清理（去 Markdown）。
+    ///   双击时先 cleanOnce 再 deepCleanOnce，两次都生效，行为可预测。
+    @objc private func cleanKeyTriggered() {
+        let now = Date()
+        let isDouble = now.timeIntervalSince(lastCleanKeyTime) < 0.4
+        lastCleanKeyTime = now
+
+        cleaner.cleanOnce()
+        if isDouble {
+            cleaner.deepCleanOnce()
+        }
+    }
+
+    /// 菜单点击：手动触发常规清理（与 ⌘⇧K 单击等价）。
     @objc private func cleanNow() {
         cleaner.cleanOnce()
     }
 
-    /// 手动触发一次深度去 Markdown 清理（菜单点击或 ⌘⇧D）。无论自动开关状态都执行。
+    /// 菜单点击：手动触发深度去 Markdown 清理。
     @objc private func deepCleanNow() {
         cleaner.deepCleanOnce()
     }
