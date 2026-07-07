@@ -62,9 +62,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - 生命周期
 
     func applicationDidFinishLaunching(_ aNotification: Notification) {
-        if UserDefaults.standard.bool(forKey: "mtTestEmit") {
-            print("FAN_APP_STARTED: mtTestEmit=on")
-        }
         setupStatusItem()
         setupHotKey()
         setupFanWatcher()
@@ -163,22 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 启动风扇转速监视器，回调更新菜单栏 button 标题（图标右侧）。
     private func setupFanWatcher() {
         fanWatcher.onUpdate = { [weak self] sample in
-            guard let self else { return }
-            let title: String
-            if sample.rpms.isEmpty {
-                title = "无风扇"
-            } else if sample.rpms.count == 1 {
-                title = "\(sample.rpms[0]) RPM"
-            } else {
-                // 多风扇机型，逐台列出。
-                let parts = sample.rpms.enumerated().map { "\($0 + 1): \($1)" }
-                title = parts.joined(separator: "  ") + " RPM"
-            }
-            self.statusItem.button?.title = title
-            if UserDefaults.standard.bool(forKey: "mtTestEmit") {
-                // 打印最终渲染到菜单栏的标题，供验收脚本端到端核对。
-                print("FAN_TITLE: \(title)")
-            }
+            self?.statusItem.button?.title = sample.title
         }
         fanWatcher.start()
     }

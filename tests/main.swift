@@ -319,6 +319,33 @@ test("deepCleanOnce_空剪贴板跳过") {
     assertFalse(cleaner.deepCleanOnce())
 }
 
+// MARK: - 风扇转速标题格式化（FanSample.title 纯函数）
+
+test("fanTitle_无风扇") {
+    let s = FanSample(rpms: [])
+    assertEqual(s.title, "无风扇")
+}
+
+test("fanTitle_单风扇正常转速") {
+    let s = FanSample(rpms: [1352])
+    assertEqual(s.title, "1352 RPM")
+}
+
+test("fanTitle_单风扇停转转速0") {
+    let s = FanSample(rpms: [0])
+    assertEqual(s.title, "0 RPM")
+}
+
+test("fanTitle_多风扇正常") {
+    let s = FanSample(rpms: [1352, 1463])
+    assertEqual(s.title, "1: 1352  2: 1463 RPM")
+}
+
+test("fanTitle_多风扇含停转") {
+    let s = FanSample(rpms: [0, 1463])
+    assertEqual(s.title, "1: 0  2: 1463 RPM")
+}
+
 // MARK: - 结果
 
 } // end runAll
