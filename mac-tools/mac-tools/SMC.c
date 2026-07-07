@@ -95,6 +95,19 @@ double SMCGetFloatValue(io_connect_t conn, const char *key) {
   return 0.0;
 }
 
+int SMCGetUInt8Value(io_connect_t conn, const char *key) {
+  SMCKeyData_t val;
+  kern_return_t result = SMCReadKey(conn, key, &val);
+  if (result != kIOReturnSuccess) {
+    return -1;
+  }
+  // ui8 (0x75693820) — 单字节无符号整数，风扇数量键 FNum 使用此类型。
+  if (val.keyInfo.dataType == 1969829920 && val.keyInfo.dataSize >= 1) {
+    return (unsigned char)val.bytes[0];
+  }
+  return -1;
+}
+
 int SMCGetKeyCount(io_connect_t conn) {
   SMCKeyData_t val;
   kern_return_t result = SMCReadKey(conn, "#KEY", &val);

@@ -64,6 +64,10 @@ kern_return_t SMCReadKey(io_connect_t conn, const char *key, SMCKeyData_t *val);
 // 风扇转速键（F0Ac/F1Ac）均为 flt 类型。失败或类型不符返回 0.0。
 double SMCGetFloatValue(io_connect_t conn, const char *key);
 
+// 读取 SMC 键并按单字节无符号整数（ui8）解析。
+// 风扇数量键 FNum 为此类型。失败返回 -1。
+int SMCGetUInt8Value(io_connect_t conn, const char *key);
+
 // 返回 SMC 键总数，便于枚举/诊断。
 int SMCGetKeyCount(io_connect_t conn);
 

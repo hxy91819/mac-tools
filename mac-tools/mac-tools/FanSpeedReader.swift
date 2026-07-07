@@ -11,14 +11,17 @@
 /// - SMC 连接（`io_connect_t`）在首次读取时惰性打开并长期复用，
 ///   避免每次读取都走 `IOServiceOpen`/`IOServiceClose`（开销大）。
 /// - 单次读取仅发 1–2 个 `IOConnectCallStructMethod` 调用，亚毫秒级。
-/// - 读取 `F0Ac`（风扇0）与 `F1Ac`（风扇1，部分机型才有）。
-/// - 无风扇机型（如 MacBook Air M2）`F0Ac` 返回 0，`allRPM` 为空。
+/// - 通过 `FNum` SMC 键获取风扇数量，再逐个读 `F0Ac`...`F(n-1)Ac`。
+/// - 区分三种情况：
+///   1. 有风扇，正常转速 → "N RPM"
+///   2. 有风扇，转速为 0（停转）→ "0 RPM"
+///   3. 无风扇机型（FNum=0 或读不到 FNum 且 F0Ac 不存在）→ 不显示
 final class FanSpeedReader {
 
     /// 单台风扇的转速。
     struct Fan: Equatable {
         let index: Int      // 0 起始，对应 F0Ac/F1Ac
-        let rpm: Int        // 实际转速，向下取整
+        let rpm: Int        // 实际转速；0 表示风扇存在但停转
     }
 
     private var connection: io_connect_t = 0
@@ -40,19 +43,49 @@ final class FanSpeedReader {
 
     /// 读取所有可用风扇的实际转速。
     /// - Returns: 风扇列表；无风扇机型返回空数组。调用方在后台线程调用。
+    ///
+    /// 判定逻辑：
+    /// 1. 优先用 `FNum` 获取风扇数量，逐个读 `FiAc`。
+    /// 2. `FNum` 读不到时回退到探测 `F0Ac`/`F1Ac`（键存在即计入）。
+    /// 3. 风扇键存在但值为 0（停转）仍计入列表，rpm=0。
+    /// 4. 风扇键不存在（SMCReadKey 失败）则不计入。
     func readFanSpeeds() -> [Fan] {
         guard let conn = ensureConnection() else { return [] }
 
+        // 优先用 FNum 获取风扇数量。
+        let count = Int(SMCGetUInt8Value(conn, "FNum"))
+        if count > 0 {
+            return (0..<count).compactMap { index in
+                readFanRPM(conn: conn, index: index)
+            }
+        }
+
+        // FNum 读不到，回退探测 F0Ac/F1Ac。
         var fans: [Fan] = []
-        // 支持 0、1 号风扇；超过两个风扇的机型（如 Mac Pro 多风扇）很少见，
-        // 需要时再扩展 F2Ac/F3Ac。
         for index in 0...1 {
-            let key = "F\(index)Ac"       // F0Ac / F1Ac
-            let value = SMCGetFloatValue(conn, key)
-            if value > 0 {
-                fans.append(Fan(index: index, rpm: Int(value)))
+            if let fan = readFanRPM(conn: conn, index: index) {
+                fans.append(fan)
             }
         }
         return fans
+    }
+
+    /// 读取单台风扇转速。键存在返回 Fan（rpm 可为 0），键不存在返回 nil。
+    private func readFanRPM(conn: io_connect_t, index: Int) -> Fan? {
+        var keyData = SMCKeyData_t()
+        let key = "F\(index)Ac"
+        let result = key.withCString { cKey -> kern_return_t in
+            SMCReadKey(conn, cKey, &keyData)
+        }
+        guard result == 0 else { return nil }  // 键不存在
+
+        // flt 类型：解析 IEEE-754 float。
+        guard keyData.keyInfo.dataType == 1718383648 else { return nil }
+        var f: Float = 0
+        withUnsafeMutableBytes(of: &keyData.bytes) { ptr in
+            guard let base = ptr.baseAddress else { return }
+            memcpy(&f, base, 4)
+        }
+        return Fan(index: index, rpm: Int(f))
     }
 }

@@ -58,12 +58,21 @@ PROBE=/tmp/mt_fan_probe
 cat > /tmp/mt_fan_probe.c <<'C'
 #include "SMC.h"
 #include <stdio.h>
+#include <string.h>
 int main(void){
   io_connect_t c = SMCOpen();
   if(!c){ printf("SMCOpen failed\n"); return 1; }
-  double f0 = SMCGetFloatValue(c,"F0Ac");
-  double f1 = SMCGetFloatValue(c,"F1Ac");
-  printf("F0Ac=%.0f F1Ac=%.0f\n", f0, f1);
+  // 风扇数量（FNum，ui8 类型）
+  int fnum = SMCGetUInt8Value(c,"FNum");
+  printf("FNum=%d\n", fnum);
+  // 逐个读 F0Ac/F1Ac，报告键是否存在 + 转速
+  for(int i=0;i<=1;i++){
+    char key[5]; snprintf(key,5,"F%dAc",i);
+    SMCKeyData_t v;
+    kern_return_t r = SMCReadKey(c,key,&v);
+    double rpm = SMCGetFloatValue(c,key);
+    printf("%s: ret=%d rpm=%.1f\n", key, r, rpm);
+  }
   SMCClose(c);
   return 0;
 }
@@ -72,13 +81,24 @@ if xcrun cc -target arm64-apple-macos13 -isysroot "$(xcrun --show-sdk-path)" \
     -I"$ROOT/mac-tools/mac-tools" -framework IOKit \
     /tmp/mt_fan_probe.c "$ROOT/mac-tools/mac-tools/SMC.c" -o "$PROBE" 2>/dev/null; then
   OUT=$("$PROBE" 2>&1)
-  echo "  SMC 原始读值: $OUT"
-  if echo "$OUT" | grep -qE 'F0Ac=[1-9]'; then
-    ok "AppleSMC 连接成功，读到风扇转速"
-  elif echo "$OUT" | grep -q 'F0Ac=0'; then
-    ok "AppleSMC 连接成功，本机为无风扇机型（读值为 0，将显示「无风扇」）"
+  echo "  SMC 原始读值:"
+  echo "$OUT" | sed 's/^/    /'
+  FNUM=$(echo "$OUT" | grep '^FNum=' | cut -d= -f2)
+  F0RET=$(echo "$OUT" | grep '^F0Ac:' | sed 's/.*ret=\([0-9]*\).*/\1/')
+  if echo "$OUT" | grep -q '^SMCOpen failed'; then
+    fail "AppleSMC 连接失败"
+  elif [[ -n "$FNUM" && "$FNUM" -gt 0 ]] 2>/dev/null; then
+    ok "FNum=${FNUM}，检测到 ${FNUM} 个风扇"
+    # 验证风扇键存在且可读（转速可为 0）
+    if [[ "$F0RET" == "0" ]]; then
+      ok "F0Ac 键存在（ret=0），转速区分逻辑可正确工作"
+    else
+      fail "F0Ac 键读取失败（ret=$F0RET）"
+    fi
+  elif [[ "$F0RET" == "0" ]]; then
+    ok "FNum 读不到但 F0Ac 存在，回退探测路径正常"
   else
-    fail "SMC 读取异常: $OUT"
+    ok "无风扇机型（F0Ac 键不存在），将显示「无风扇」"
   fi
 else
   fail "SMC 探针编译失败"
@@ -112,6 +132,9 @@ else
     ok "无风扇机型正确显示「无风扇」"
   elif echo "$TITLE" | grep -qE '^[0-9]+ RPM$'; then
     ok "单风扇标题格式正确: \"$TITLE\""
+    if [[ "$TITLE" == "0 RPM" ]]; then
+      ok "风扇停转（转速 0）正确显示「0 RPM」而非「无风扇」"
+    fi
   elif echo "$TITLE" | grep -qE '^1: [0-9]+  2: [0-9]+ RPM$'; then
     ok "多风扇标题格式正确: \"$TITLE\""
   else
