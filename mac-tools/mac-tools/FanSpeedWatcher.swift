@@ -13,6 +13,10 @@ import Foundation
 /// - 单条 GCD 串行队列（`.utility` QoS），5 秒一次采样。
 /// - 每次仅读 1–2 个 SMC 键，亚毫秒级，不阻塞主线程。
 /// - 空闲时不持续占用 CPU（GCD 定时源在间隔到期才唤醒）。
+///
+/// 测试钩子：设 `UserDefaults` 的 `mtTestEmit` 为 `true` 时，每次采样在 stdout
+/// 打印一行 `FAN_SAMPLE: <rpm1> <rpm2> ...`（无风扇则 `FAN_SAMPLE:`），
+/// 供端到端验收脚本无需辅助功能/录屏权限即可读取。正式运行不受影响。
 final class FanSpeedWatcher {
 
     /// 采样结果。`rpms` 为空表示无风扇机型。
@@ -22,6 +26,9 @@ final class FanSpeedWatcher {
 
     /// 每次采样后在主线程回调。
     var onUpdate: ((Sample) -> Void)?
+
+    /// 测试模式：每次采样在 stdout 打印一行，便于验收脚本读取。
+    private let testEmit: Bool
 
     /// 刷新间隔（秒）。默认 5 秒——风扇转速变化平缓，无需高频。
     private let interval: TimeInterval
@@ -35,6 +42,7 @@ final class FanSpeedWatcher {
     init(interval: TimeInterval = 5, reader: FanSpeedReader = FanSpeedReader()) {
         self.interval = interval
         self.reader = reader
+        self.testEmit = UserDefaults.standard.bool(forKey: "mtTestEmit")
         // 串行队列保证采样不重叠；utility QoS 不与前台竞争。
         self.queue = DispatchQueue(label: "com.mason.mac-tools.fan-sampler",
                                    qos: .utility)
@@ -49,6 +57,10 @@ final class FanSpeedWatcher {
             guard let self else { return }
             let fans = self.reader.readFanSpeeds()
             let sample = Sample(rpms: fans.map { $0.rpm })
+            if self.testEmit {
+                let rpms = sample.rpms.map(String.init).joined(separator: " ")
+                print("FAN_SAMPLE: \(rpms)")
+            }
             DispatchQueue.main.async {
                 self.onUpdate?(sample)
             }

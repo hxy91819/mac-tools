@@ -62,6 +62,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - 生命周期
 
     func applicationDidFinishLaunching(_ aNotification: Notification) {
+        if UserDefaults.standard.bool(forKey: "mtTestEmit") {
+            print("FAN_APP_STARTED: mtTestEmit=on")
+        }
         setupStatusItem()
         setupHotKey()
         setupFanWatcher()
@@ -172,6 +175,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 title = parts.joined(separator: "  ") + " RPM"
             }
             self.statusItem.button?.title = title
+            if UserDefaults.standard.bool(forKey: "mtTestEmit") {
+                // 打印最终渲染到菜单栏的标题，供验收脚本端到端核对。
+                print("FAN_TITLE: \(title)")
+            }
         }
         fanWatcher.start()
     }

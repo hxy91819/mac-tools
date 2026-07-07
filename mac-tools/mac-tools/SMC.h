@@ -1,6 +1,9 @@
 // SMC.h — Apple System Management Controller 读取（仅风扇转速）。
-// 移植自 MacMonitor（MIT），裁剪至只保留风扇读取所需接口。
-// 通过 IOKit user-client 访问 AppleSMC，读取 F0Ac/F1Ac 等 flt 类型 SMC 键。
+// 移植自 MacMonitor（MIT）。通过 IOKit user-client 访问 AppleSMC，
+// 读取 F0Ac/F1Ac 等 flt 类型 SMC 键。
+//
+// 注意：SMCKeyData_t 的字段布局必须与 AppleSMC user-client 期望的二进制
+// 协议完全一致（含 vers/pLimitData 等保留字段），不可裁剪，否则偏移错位导致读值为 0。
 #ifndef SMC_H
 #define SMC_H
 
@@ -9,7 +12,24 @@
 #define KERNEL_INDEX_SMC 2
 
 #define SMC_CMD_READ_BYTES 5
+#define SMC_CMD_READ_INDEX 8
 #define SMC_CMD_READ_KEYINFO 9
+
+typedef struct {
+  char major;
+  char minor;
+  char build;
+  char reserved[1];
+  unsigned short release;
+} SMCKeyData_vers_t;
+
+typedef struct {
+  unsigned short version;
+  unsigned short length;
+  unsigned int cpuPLimit;
+  unsigned int gpuPLimit;
+  unsigned int memPLimit;
+} SMCKeyData_pLimitData_t;
 
 typedef struct {
   unsigned int dataSize;
@@ -21,6 +41,8 @@ typedef char SMCBytes_t[32];
 
 typedef struct {
   unsigned int key;
+  SMCKeyData_vers_t vers;
+  SMCKeyData_pLimitData_t pLimitData;
   SMCKeyData_keyInfo_t keyInfo;
   char result;
   char status;
@@ -41,5 +63,11 @@ kern_return_t SMCReadKey(io_connect_t conn, const char *key, SMCKeyData_t *val);
 // 读取 SMC 键并按 flt（IEEE-754 float）解析为 double。
 // 风扇转速键（F0Ac/F1Ac）均为 flt 类型。失败或类型不符返回 0.0。
 double SMCGetFloatValue(io_connect_t conn, const char *key);
+
+// 返回 SMC 键总数，便于枚举/诊断。
+int SMCGetKeyCount(io_connect_t conn);
+
+// 按索引枚举 SMC 键名（4 字符 + '\0'）。
+kern_return_t SMCGetKeyFromIndex(io_connect_t conn, int index, char *outputKey);
 
 #endif
