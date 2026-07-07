@@ -13,10 +13,12 @@ menu-bar agent app form factor (no window, no Dock icon, minimal footprint).
   Do NOT use `@main`/`NSApplicationMain` (storyboard removed; it fails to
   connect the delegate).
 - Core logic:
-  - `ClipboardCleaner.swift` — detect rich types, extract plain text, write back.
+  - `ClipboardCleaner.swift` — detect rich types, extract plain text, write
+    back; `stripMarkdown`/`deepCleanOnce` for Markdown tag stripping.
   - `ClipboardWatcher.swift` — GCD timer polling changeCount; main-thread
-    serialized state.
-  - `HotKeyRegistry.swift` — Carbon `RegisterEventHotKey` bridge for ⌘⇧K.
+    serialized state; dual auto-clean switches (regular + deep).
+  - `HotKeyRegistry.swift` — Carbon `RegisterEventHotKey` bridge for multiple
+    hotkeys (⌘⇧K regular clean, ⌘⇧D deep Markdown clean).
   - `AutoStart.swift` — `SMAppService` login-item wrapper.
   - `AppDelegate.swift` — menu bar, menu items, wiring.
 - Tests: `tests/main.swift` (unit, `swiftc`-runnable, no XCTest).
@@ -33,7 +35,7 @@ Run these before finishing changes:
 xcodebuild -project mac-tools/mac-tools.xcodeproj -scheme mac-tools \
   -configuration Debug build
 
-# unit tests (must stay green; 31 cases covering the spec I/O Matrix)
+# unit tests (must stay green; 48 cases covering the spec I/O Matrix)
 xcrun swiftc -target arm64-apple-macos13 -sdk "$(xcrun --show-sdk-path)" \
   -framework AppKit mac-tools/mac-tools/ClipboardCleaner.swift tests/main.swift \
   -o /tmp/mt_unit_tests && /tmp/mt_unit_tests
@@ -51,14 +53,15 @@ pre-commit run --all-files
   activation prompts. `LSUIElement` + `setActivationPolicy(.accessory)` are
   load-bearing.
 - **No runtime disk writes** beyond `UserDefaults` booleans (auto-clean,
-  launch-at-login). Clipboard cleanup is in-memory (`NSPasteboard`).
+  auto-deep-clean, launch-at-login). Clipboard cleanup is in-memory
+  (`NSPasteboard`).
 - **No third-party dependencies**: Carbon hotkey bridge is hand-written.
 - **Self-loop guard**: `ClipboardCleaner.lastSelfChangeCount` + watcher
   baseline comparison prevent clean → changeCount → re-clean loops. Preserve
   this invariant when touching the watcher/cleaner.
 - **Tests cover the spec I/O & Edge-Case Matrix**: when changing
   `ClipboardCleaner` logic, add/adjust cases in `tests/main.swift` and keep
-  31/31 green.
+  48/48 green.
 - **Spec change log**: when a review surfaces a spec-level issue, append to the
   Spec Change Log in `spec-clipboard-plain-text.md` rather than silently
   deviating.

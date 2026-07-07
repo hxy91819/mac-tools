@@ -50,6 +50,9 @@ context: []
 | 空剪贴板 | `clearContents` 后无内容 | 跳过 | N/A |
 | 自动模式关闭时复制富文本 | 自动清理未勾选 | 不自动清理；仅 ⌘⇧K 手动触发时清理 | N/A |
 | 手动快捷键触发 | 任意时刻按 ⌘⇧K | 立即对当前剪贴板执行一次清理（无论自动开关） | 当前无富文本则无变化 |
+| 手动深度清理触发 | 任意时刻按 ⌘⇧D | 立即对当前剪贴板纯文本执行一次去 Markdown 标签（无论自动开关） | 当前无 Markdown 标签则无变化 |
+| 自动深度清理勾选项 | `UserDefaults` 上次存的 `autoDeepCleanEnabled` | 启动时按该值初始化菜单勾选与 watcher 深度开关 | 首次启动无值，默认开启 |
+| 深度清理但无 Markdown 标签 | 纯文本不含 Markdown 标签 | 跳过，不写回，changeCount 不变 | N/A |
 | 自身写回后下一轮轮询 | changeCount == lastSelfChangeCount | 跳过本次，不重复清理 | N/A |
 | RTFD 带附件 | `com.apple.flat-rtfd` | `NSAttributedString(rtfd:)` 取 `.string`，丢弃附件 | 解析失败但 plain 存在则写回 plain；既无法解析且无 plain 才不写回 |
 | 重启后恢复自动开关 | `UserDefaults` 上次存的 `autoCleanEnabled` | 启动时按该值初始化菜单勾选与 watcher | 首次启动无值，默认开启 |
@@ -193,3 +196,4 @@ rich 类型集合（UTI）：`public.rtf`、`public.html`、`com.apple.flat-rtfd
 - [x] [Review][Defer] 测试未覆盖 watcher/hotkey/autostart/appdelegate — deferred, pre-existing
 
 - 2026-06-19 bmad-code-review triage 后 patch（8 项）：(1) build-release.sh 加 ARCHS="arm64 x86_64" + ONLY_ACTIVE_ARCH=NO，产物为真正 universal，改 ad-hoc 签名（CODE_SIGN_IDENTITY="-"）；(2) ClipboardWatcher.tick 仅后台读 changeCount，lastObservedChangeCount 比较整体移入主线程 handleChange，消除残留数据竞争；(3) verify-clipboard.sh 动态发现 BUILT_PRODUCTS_DIR，去硬编码 DerivedData hash；(4) ci.yml lint 步骤改为非阻断警告采集（原步骤重复 build 且 `|| true` 形同虚设）；(5) spec Always "全局 queue" 修订为"后台串行 queue"（串行更安全）；(6) spec I/O Matrix 表格"解析失败则不写回"更新为与 Change Log 一致；(7) deferred-work DW-1 标记已解决（AutoStart 已接入菜单）。defer 16 项记入 deferred-work.md。KEEP：watcher 全部共享状态在主线程串行化的模型。
+- 2026-07-06 新增"深度去 Markdown"功能（独立通道，不改常规去格式语义）。新增 `ClipboardCleaner.stripMarkdown(_:)`（NSRegularExpression 剥离常用子集：围栏代码块/图片/链接/行内代码/粗体/斜体/删除线/标题/列表/引用/分隔线/行内 HTML）与 `deepCleanOnce()`（取 plain → strip → 若有变化则写回，不经过 isPlainTextOnly）。触发：手动 ⌘⇧D（菜单"深度清理（去 Markdown）"）+ 自动勾选项"自动深度清理"（UserDefaults `autoDeepCleanEnabled`，默认开启）。改动：(1) HotKeyRegistry 由单热键扩展为多热键，`onTrigger` 带 `UInt32` id 区分来源（id 1=⌘⇧K，2=⌘⇧D）；(2) ClipboardWatcher `isEnabled: Bool` 拆为 `isAutoCleanEnabled` + `isDeepCleanEnabled` 双独立开关，handleChange 依次执行常规→深度，两次写回的 lastSelfChangeCount 均更新。决策：独立通道而非扩展 ⌘⇧K——Markdown 源码是纯文本，现有 `isPlainTextOnly()` 会跳过，若强行改跳过语义会污染自循环防护；自动清理先常规后深度，深度作用于常规清理结果，逻辑清晰且无重复触发。KEEP：两条通道独立、各自开关；watcher 双开关 didSet 基线重置语义沿用原模式。

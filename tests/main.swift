@@ -230,6 +230,95 @@ test("RTFdata缺失回退plain") {
     assertEqual(pb.string(forType: .string) ?? "", "rtfdatanil")
 }
 
+// MARK: - 深度去 Markdown
+
+test("stripMarkdown_粗体斜体") {
+    let s = "这是 **粗体** 和 *斜体* 还有 __粗体2__ 与 _斜体2_"
+    let r = ClipboardCleaner.stripMarkdown(s)
+    assertEqual(r, "这是 粗体 和 斜体 还有 粗体2 与 斜体2")
+}
+
+test("stripMarkdown_行内代码") {
+    let s = "用 `print()` 输出"
+    let r = ClipboardCleaner.stripMarkdown(s)
+    assertEqual(r, "用 print() 输出")
+}
+
+test("stripMarkdown_链接保留文本") {
+    let s = "见 [Apple](https://apple.com) 官网"
+    let r = ClipboardCleaner.stripMarkdown(s)
+    assertEqual(r, "见 Apple 官网")
+}
+
+test("stripMarkdown_图片删除") {
+    let s = "前 ![alt text](img.png) 后"
+    let r = ClipboardCleaner.stripMarkdown(s)
+    assertEqual(r, "前  后")
+}
+
+test("stripMarkdown_标题前导") {
+    let s = "# 标题一\n## 标题二\n正文"
+    let r = ClipboardCleaner.stripMarkdown(s)
+    assertEqual(r, "标题一\n标题二\n正文")
+}
+
+test("stripMarkdown_列表与引用前导") {
+    let s = "- 项目一\n* 项目二\n+ 项目三\n1. 有序一\n> 引用行"
+    let r = ClipboardCleaner.stripMarkdown(s)
+    assertEqual(r, "项目一\n项目二\n项目三\n有序一\n引用行")
+}
+
+test("stripMarkdown_分隔线删除") {
+    let s = "上\n---\n下"
+    let r = ClipboardCleaner.stripMarkdown(s)
+    assertEqual(r, "上\n下")
+}
+
+test("stripMarkdown_删除线") {
+    let s = "~~删除我~~ 保留"
+    let r = ClipboardCleaner.stripMarkdown(s)
+    assertEqual(r, "删除我 保留")
+}
+
+test("stripMarkdown_无Markdown原样返回") {
+    let s = "普通纯文本无任何标记"
+    let r = ClipboardCleaner.stripMarkdown(s)
+    assertEqual(r, s)
+}
+
+test("deepCleanOnce_写回并更新changeCount") {
+    let pb = makePasteboard()
+    let cleaner = ClipboardCleaner(pasteboard: pb)
+    pb.clearContents()
+    pb.setString("**粗体** 普通", forType: .string)
+    let ccBefore = pb.changeCount
+
+    assertTrue(cleaner.deepCleanOnce())
+    assertTrue(pb.changeCount != ccBefore, "深度清理应改变 changeCount")
+    assertEqual(pb.string(forType: .string) ?? "", "粗体 普通")
+    assertEqual(cleaner.lastSelfChangeCount, pb.changeCount)
+}
+
+test("deepCleanOnce_无变化不写回") {
+    let pb = makePasteboard()
+    let cleaner = ClipboardCleaner(pasteboard: pb)
+    pb.clearContents()
+    pb.setString("普通纯文本", forType: .string)
+    let ccBefore = pb.changeCount
+
+    assertFalse(cleaner.deepCleanOnce())
+    assertEqual(pb.changeCount, ccBefore)
+    assertEqual(pb.string(forType: .string) ?? "", "普通纯文本")
+}
+
+test("deepCleanOnce_空剪贴板跳过") {
+    let pb = makePasteboard()
+    let cleaner = ClipboardCleaner(pasteboard: pb)
+    pb.clearContents()
+
+    assertFalse(cleaner.deepCleanOnce())
+}
+
 // MARK: - 结果
 
 } // end runAll

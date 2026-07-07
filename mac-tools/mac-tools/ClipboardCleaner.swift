@@ -76,6 +76,75 @@ final class ClipboardCleaner {
         return true
     }
 
+    /// 对当前 pasteboard 执行一次深度去 Markdown 清理。
+    /// 不依赖 `isPlainTextOnly()`：Markdown 源码通常是纯文本（无 rich 类型），
+    /// 会被常规 `cleanOnce` 跳过，故深度清理走独立路径。
+    /// - Returns: `true` 表示已剥离 Markdown 标签并写回；`false` 表示跳过（空 / 无 Markdown 标签 / 写回失败）。
+    @discardableResult
+    func deepCleanOnce() -> Bool {
+        let plain = pasteboard.string(forType: .string) ?? ""
+        guard !plain.isEmpty else { return false }
+
+        let stripped = Self.stripMarkdown(plain)
+        // 无 Markdown 标签或剥离后为空：不写回，避免无谓改变 changeCount。
+        guard !stripped.isEmpty, stripped != plain else { return false }
+
+        pasteboard.clearContents()
+        let didWrite = pasteboard.setString(stripped, forType: .string)
+        guard didWrite else { return false }
+
+        lastSelfChangeCount = pasteboard.changeCount
+        return true
+    }
+
+    /// 剥离常用 Markdown 标签，保留文本内容。
+    ///
+    /// 覆盖常用子集：围栏代码块、图片、链接、行内代码、粗体/斜体/删除线、
+    /// 标题/列表/引用前导、分隔线、行内 HTML 标签。不做完整 CommonMark（表格、脚注等留待后续）。
+    /// 处理顺序敏感：图片先于链接（共享 `[]()` 语法），粗体先于斜体（`**` 会被 `*` 误吞）。
+    static func stripMarkdown(_ s: String) -> String {
+        var result = s
+
+        // (pattern, template, options) 三元组，按顺序应用。
+        let rules: [(String, String, NSRegularExpression.Options)] = [
+            // 1. 围栏代码块：去掉 ``` 围栏行，保留内部文本（多行匹配，跨行）。
+            (#"```[^\n]*\n(.*?)```"#, "$1", [.dotMatchesLineSeparators]),
+            // 2. 图片：![alt](url) → 整段删除。
+            (#"!\[([^\]]*)\]\([^)]*\)"#, "", []),
+            // 3. 链接：[text](url) → 保留 text。
+            (#"\[([^\]]*)\]\([^)]*\)"#, "$1", []),
+            // 4. 行内代码：`code` → 保留 code。
+            (#"`([^`]+)`"#, "$1", []),
+            // 5. 粗体：**text** / __text__ → 保留 text。
+            (#"\*\*([^*]+)\*\*"#, "$1", []),
+            (#"__([^_]+)__"#, "$1", []),
+            // 6. 斜体：*text* / _text_ → 保留 text。
+            (#"\*([^*]+)\*"#, "$1", []),
+            (#"_([^_]+)_"#, "$1", []),
+            // 7. 删除线：~~text~~ → 保留 text。
+            (#"~~([^~]+)~~"#, "$1", []),
+            // 8. 标题前导：# ~ ###### 后跟空白 → 去掉。
+            (#"^#{1,6}\s+"#, "", [.anchorsMatchLines]),
+            // 9. 无序列表前导：- / * / + 后跟空白 → 去掉。
+            (#"^[-*+]\s+"#, "", [.anchorsMatchLines]),
+            // 10. 有序列表前导：数字. 后跟空白 → 去掉。
+            (#"^\d+\.\s+"#, "", [.anchorsMatchLines]),
+            // 11. 引用前导：> 后可选空白 → 去掉。
+            (#"^>\s*"#, "", [.anchorsMatchLines]),
+            // 12. 分隔线：--- / *** / ___ 独占一行 → 整行删除（含换行）。
+            (#"^(---|\*\*\*|___)\s*$\n?"#, "", [.anchorsMatchLines]),
+            // 13. 行内 HTML 标签：<...> → 去标签保留内容。
+            (#"<[^>]+>"#, "", []),
+        ]
+
+        for (pattern, template, options) in rules {
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: options) else { continue }
+            let range = NSRange(location: 0, length: result.utf16.count)
+            result = regex.stringByReplacingMatches(in: result, options: [], range: range, withTemplate: template)
+        }
+        return result
+    }
+
     /// 从富文本数据（RTF / RTFD / HTML）中提取纯文本。
     private func extractPlainText() -> String? {
         // RTF
