@@ -19,6 +19,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let hotKey = HotKeyRegistry()
     private let autoStart = AutoStart()
 
+    // MARK: - 风扇转速
+
+    private let fanWatcher = FanSpeedWatcher()
+
     // MARK: - UI
 
     private var statusItem: NSStatusItem!
@@ -45,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         setupStatusItem()
         setupHotKey()
+        setupFanWatcher()
         watcher.isEnabled = autoCleanEnabled
         watcher.start()
     }
@@ -52,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ aNotification: Notification) {
         watcher.stop()
         hotKey.unregister()
+        fanWatcher.stop()
     }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
@@ -62,10 +68,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.button?.image = NSImage(
-            systemSymbolName: "text.alignleft",
+        let button = statusItem.button
+        button?.image = NSImage(
+            systemSymbolName: "fan.and.arrow.left.and.right",
             accessibilityDescription: "Mac Tools"
         )
+        button?.imagePosition = .imageLeft
+        button?.title = "—"  // 首次采样前占位
 
         let menu = NSMenu()
 
@@ -109,6 +118,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quitItem.keyEquivalentModifierMask = [.command]
 
         statusItem.menu = menu
+    }
+
+    // MARK: - 风扇转速
+
+    /// 启动风扇转速监视器，回调更新菜单栏 button 标题（图标右侧）。
+    private func setupFanWatcher() {
+        fanWatcher.onUpdate = { [weak self] sample in
+            guard let self else { return }
+            let title: String
+            if sample.rpms.isEmpty {
+                title = "无风扇"
+            } else if sample.rpms.count == 1 {
+                title = "\(sample.rpms[0]) RPM"
+            } else {
+                // 多风扇机型，逐台列出。
+                let parts = sample.rpms.enumerated().map { "\($0 + 1): \($1)" }
+                title = parts.joined(separator: "  ") + " RPM"
+            }
+            self.statusItem.button?.title = title
+        }
+        fanWatcher.start()
     }
 
     // MARK: - 热键

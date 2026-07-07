@@ -6,8 +6,13 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		65521E412FE577BA000941B2 /* IOKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 65521E402FE577BA000941B2 /* IOKit.framework */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		65521E232FE577BA000941B2 /* mac-tools.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "mac-tools.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		65521E402FE577BA000941B2 /* IOKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IOKit.framework; path = System/Library/Frameworks/IOKit.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -23,20 +28,30 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				65521E412FE577BA000941B2 /* IOKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		65521E1A2FE577BA000941B2 = {
-			isa = PBXGroup;
-			children = (
-				65521E252FE577BA000941B2 /* mac-tools */,
-				65521E242FE577BA000941B2 /* Products */,
-			);
-			sourceTree = "<group>";
-		};
+	65521E1A2FE577BA000941B2 = {
+		isa = PBXGroup;
+		children = (
+			65521E252FE577BA000941B2 /* mac-tools */,
+			65521E422FE577BA000941B2 /* Frameworks */,
+			65521E242FE577BA000941B2 /* Products */,
+		);
+		sourceTree = "<group>";
+	};
+	65521E422FE577BA000941B2 /* Frameworks */ = {
+		isa = PBXGroup;
+		children = (
+			65521E402FE577BA000941B2 /* IOKit.framework */,
+		);
+		name = Frameworks;
+		sourceTree = "<group>";
+	};
 		65521E242FE577BA000941B2 /* Products */ = {
 			isa = PBXGroup;
 			children = (
@@ -271,6 +286,7 @@
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "mac-tools/mac-tools-Bridging-Header.h";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 			};
@@ -304,6 +320,7 @@
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "mac-tools/mac-tools-Bridging-Header.h";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 			};
