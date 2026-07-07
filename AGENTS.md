@@ -35,13 +35,14 @@ Run these before finishing changes:
 xcodebuild -project mac-tools/mac-tools.xcodeproj -scheme mac-tools \
   -configuration Debug build
 
-# unit tests (must stay green; 48 cases covering the spec I/O Matrix)
+# unit tests (must stay green; 55 cases covering spec I/O + FanSample formatting)
 xcrun swiftc -target arm64-apple-macos13 -sdk "$(xcrun --show-sdk-path)" \
-  -framework AppKit mac-tools/mac-tools/ClipboardCleaner.swift tests/main.swift \
+  -framework AppKit mac-tools/mac-tools/ClipboardCleaner.swift \
+  mac-tools/mac-tools/FanSample.swift tests/main.swift \
   -o /tmp/mt_unit_tests && /tmp/mt_unit_tests
 
 # e2e (local GUI only; do NOT run in CI)
-bash scripts/verify-clipboard.sh
+bash scripts/verify-all.sh
 
 # pre-commit
 pre-commit run --all-files

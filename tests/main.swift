@@ -299,6 +299,19 @@ test("stripMarkdown_多词snake_case保留") {
     assertEqual(r, "hello_world test_case_value")
 }
 
+test("stripMarkdown_尖括号普通文本保留") {
+    // 代码/数学表达式中的 < > 不应被误删为 HTML 标签。
+    let s = "if x < y && y > z"
+    let r = ClipboardCleaner.stripMarkdown(s)
+    assertEqual(r, "if x < y && y > z")
+}
+
+test("stripMarkdown_HTML标签剥离但代码尖括号保留") {
+    let s = "<b>bold</b> and if x < y"
+    let r = ClipboardCleaner.stripMarkdown(s)
+    assertEqual(r, "bold and if x < y")
+}
+
 test("deepCleanOnce_写回并更新changeCount") {
     let pb = makePasteboard()
     let cleaner = ClipboardCleaner(pasteboard: pb)

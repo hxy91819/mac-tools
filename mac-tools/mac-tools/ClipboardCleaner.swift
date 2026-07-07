@@ -135,8 +135,9 @@ final class ClipboardCleaner {
             (#"^>\s*"#, "", [.anchorsMatchLines]),
             // 12. 分隔线：--- / *** / ___ 独占一行 → 整行删除（含换行）。
             (#"^(---|\*\*\*|___)\s*$\n?"#, "", [.anchorsMatchLines]),
-            // 13. 行内 HTML 标签：<...> → 去标签保留内容。
-            (#"<[^>]+>"#, "", []),
+            // 13. 行内 HTML 标签：仅匹配合法标签（<tag ...> 或 </tag>），保留内容。
+            //    避免误删 `if x < y` 等普通文本中的尖括号。
+            (#"</?[a-zA-Z][a-zA-Z0-9]*[^>]*>"#, "", []),
         ]
 
         for (pattern, template, options) in rules {

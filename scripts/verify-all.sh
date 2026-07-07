@@ -23,7 +23,8 @@ fail() { echo "  ❌ FAIL: $1"; FAIL=$((FAIL+1)); }
 
 pb_field() { swift "$READ" 2>/dev/null | grep "^$1:" | cut -d' ' -f2-; }
 inject()   { swift "$INJECT" "$1" "$2" >/dev/null 2>&1; }
-reset_pb() { swift "$INJECT" plain "reset" >/dev/null 2>&1; sleep 6; }
+# 完全清空剪贴板（不注入任何类型，不触发 watcher 清理路径），避免上一测试残留干扰。
+reset_pb() { printf '' | pbcopy; sleep 3; }
 
 # 发现 Debug 构建产物路径（不硬编码 DerivedData hash）。
 discover_binary() {
@@ -58,7 +59,7 @@ if xcrun swiftc -target arm64-apple-macos13 -sdk "$(xcrun --show-sdk-path)" \
     "$ROOT/mac-tools/mac-tools/FanSample.swift" \
     "$ROOT/tests/main.swift" -o /tmp/mt_unit_tests 2>/dev/null \
     && /tmp/mt_unit_tests 2>&1 | grep -qE "[0-9]+ passed, 0 failed"; then
-  ok "单元测试 55/55 通过"
+  ok "单元测试 57/57 通过"
 else
   fail "单元测试未通过"
   /tmp/mt_unit_tests 2>&1 | tail -3
