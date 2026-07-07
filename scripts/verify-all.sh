@@ -129,6 +129,10 @@ echo "############################################################"
 echo "# C. 剪贴板清理 e2e（启动 App，注入/读取剪贴板）"
 echo "############################################################"
 pkill -x MacTools 2>/dev/null; sleep 1
+# 备份用户 UserDefaults，测试结束后恢复——脚本不改动用户本地状态。
+UD_BACKUP=/tmp/mt_ud_backup.plist
+defaults export com.mason.mac-tools "$UD_BACKUP" 2>/dev/null
+# 测试需要干净的初始状态（autoClean/autoDeepClean 默认 true）。
 defaults delete com.mason.mac-tools autoCleanEnabled 2>/dev/null
 defaults delete com.mason.mac-tools autoDeepCleanEnabled 2>/dev/null
 BIN="$(discover_binary)" || { echo "  ERROR: 找不到 Debug 构建产物，先 xcodebuild build" >&2; fail "无构建产物"; }
@@ -193,8 +197,11 @@ echo "# 清理"
 echo "############################################################"
 pkill -x MacTools 2>/dev/null
 swift "$READ" >/dev/null 2>&1
-defaults delete com.mason.mac-tools autoCleanEnabled 2>/dev/null
-defaults delete com.mason.mac-tools autoDeepCleanEnabled 2>/dev/null
+# 恢复用户 UserDefaults 到测试前状态。
+if [[ -f "$UD_BACKUP" ]]; then
+  defaults import com.mason.mac-tools "$UD_BACKUP" 2>/dev/null
+  rm -f "$UD_BACKUP"
+fi
 
 echo ""
 echo "============================================================="
