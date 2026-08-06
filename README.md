@@ -67,8 +67,7 @@ an auto-generated changelog.
   ClipboardWatcher, HotKeyRegistry, AutoStart, main).
 - `tests/main.swift` — unit tests (covers spec I/O & Edge-Case Matrix).
 - `scripts/` — build, verify, and changelog scripts.
-- `_bmad/` — BMAD method workflow config.
-- `_bmad-output/` — generated specs and artifacts.
+- `docs/` — project specs, deferred work, and technical research.
 
 ## Development Checks
 

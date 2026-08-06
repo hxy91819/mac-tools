@@ -40,8 +40,8 @@ menu-bar agent app form factor (no window, no Dock icon, minimal footprint).
 - Fan CLI: `scripts/fan-cli.swift` (`@main`, compiles `FanSpeedReader`+`SMC.c`
   directly, outputs JSON; verify-all.sh uses it for fan e2e without launching
   the GUI app).
-- Specs/artifacts: `_bmad-output/implementation-artifacts/`.
-- Deferred work: `_bmad-output/implementation-artifacts/deferred-work.md`.
+- Specs/artifacts: `docs/specs/`.
+- Deferred work: `docs/deferred-work.md`.
 
 ## Development Commands
 
@@ -85,7 +85,7 @@ pre-commit run --all-files
   `ClipboardCleaner` or `FanSample` logic, add/adjust cases in
   `tests/main.swift` and keep 57/57 green.
 - **Spec change log**: when a review surfaces a spec-level issue, append to the
-  Spec Change Log in `spec-clipboard-plain-text.md` rather than silently
+  Spec Change Log in `docs/specs/clipboard-plain-text.md` rather than silently
   deviating.
 
 ## CI / Release

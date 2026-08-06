@@ -71,10 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             fanSpeedMenuItem.state = newValue ? .on : .off
             if newValue {
                 fanWatcher.start()
-                statusItem.button?.image = NSImage(
-                    systemSymbolName: "fan.and.arrow.left.and.right",
-                    accessibilityDescription: "Mac Tools"
-                )
+                statusItem.button?.image = fanStatusImage()
             } else {
                 fanWatcher.stop()
                 statusItem.button?.title = ""
@@ -113,10 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let button = statusItem.button
         if fanSpeedEnabled {
-            button?.image = NSImage(
-                systemSymbolName: "fan.and.arrow.left.and.right",
-                accessibilityDescription: "Mac Tools"
-            )
+            button?.image = fanStatusImage()
             button?.imagePosition = .imageLeft
             button?.title = "—"  // 首次采样前占位
         } else {
@@ -194,6 +188,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quitItem.keyEquivalentModifierMask = [.command]
 
         statusItem.menu = menu
+    }
+
+    private func fanStatusImage() -> NSImage? {
+        NSImage(
+            systemSymbolName: "fan",
+            accessibilityDescription: "Mac Tools"
+        ) ?? NSImage(
+            systemSymbolName: "text.alignleft",
+            accessibilityDescription: "Mac Tools"
+        )
     }
 
     // MARK: - 风扇转速
