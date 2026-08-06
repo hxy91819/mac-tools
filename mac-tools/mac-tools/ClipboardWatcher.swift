@@ -23,15 +23,25 @@ final class ClipboardWatcher {
 
     /// 共享可变状态，只在主线程访问：
     /// - 由 tick 经 `DispatchQueue.main.async` 更新
-    /// - 由菜单切换（主线程）经 `isEnabled.didSet` 更新
+    /// - 由菜单切换（主线程）经 `isAutoCleanEnabled`/`isDeepCleanEnabled` 的 didSet 更新
     private var lastObservedChangeCount: Int
 
-    /// 自动清理开关。关闭时不触发清理（手动快捷键不受此影响）。
-    var isEnabled: Bool = true {
+    /// 常规自动清理开关（富类型→纯文本）。关闭时不触发常规清理（手动快捷键不受此影响）。
+    var isAutoCleanEnabled: Bool = true {
         didSet {
             // 开关从关→开时，重置基线为**当前** changeCount（而非 cleaner 的旧 lastSelfChangeCount），
             // 避免把关闭期间的复制一次性清理掉。
-            if isEnabled && !oldValue {
+            if isAutoCleanEnabled && !oldValue {
+                lastObservedChangeCount = pasteboard.changeCount
+            }
+        }
+    }
+
+    /// 深度自动清理开关（去 Markdown）。关闭时不触发深度清理。
+    /// 与 `isAutoCleanEnabled` 独立，可单独或同时开启。
+    var isDeepCleanEnabled: Bool = true {
+        didSet {
+            if isDeepCleanEnabled && !oldValue {
                 lastObservedChangeCount = pasteboard.changeCount
             }
         }
@@ -86,8 +96,14 @@ final class ClipboardWatcher {
         // 有真实外部变化。先同步基线，再按开关决定是否清理。
         lastObservedChangeCount = current
 
-        guard isEnabled else { return }
-
-        cleaner.cleanOnce()
+        // 常规清理（富类型→纯文本）与深度清理（去 Markdown）独立开关、依次执行。
+        // 深度作用于常规清理后的剪贴板；两次写回的 lastSelfChangeCount 均更新，
+        // 下一轮 tick 整体被识别为自循环跳过。
+        if isAutoCleanEnabled {
+            cleaner.cleanOnce()
+        }
+        if isDeepCleanEnabled {
+            cleaner.deepCleanOnce()
+        }
     }
 }
