@@ -3,7 +3,7 @@
 // 供 verify-all.sh 验证风扇读取功能。
 //
 // 用法: fan-cli
-// 输出: {"fan_count": 2, "rpms": [1352, 1463], "title": "1: 1352  2: 1463 RPM"}
+// 输出: {"fan_count": 2, "rpms": [1352, 1463], "title": "1463"}
 import Foundation
 
 @main

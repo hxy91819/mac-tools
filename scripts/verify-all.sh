@@ -8,7 +8,7 @@
 #   - 纯逻辑（格式化、stripMarkdown）走单元测试，无需 GUI。
 #
 # 覆盖：
-#   A. 单元测试（53/53，纯逻辑：ClipboardCleaner + stripMarkdown + FanSample.title）
+#   A. 单元测试（57/57，纯逻辑：ClipboardCleaner + stripMarkdown + FanSample.title）
 #   B. SMC 集成（fan-cli 直接读 AppleSMC，输出 JSON，校验 fan_count/rpms/title）
 #   C. 剪贴板清理 e2e（RTF/HTML → 纯文本、深度清理去 Markdown、纯文本跳过、退出不清理）
 set -u
@@ -87,8 +87,8 @@ if build_fan_cli; then
     fi
   else
     ok "检测到 ${FC} 个风扇，转速 ${RPMS}"
-    # 校验标题格式：统一为 "N RPM"（多风扇取最大值）
-    if echo "$TITLE" | grep -qE '^[0-9]+ RPM$'; then
+    # 校验标题格式：风扇图标已表达含义，仅显示数值（多风扇取最大值）
+    if echo "$TITLE" | grep -qE '^[0-9]+$'; then
       if [[ "$FC" -gt 1 ]]; then
         ok "多风扇取最大值显示: \"$TITLE\""
       else
@@ -100,10 +100,10 @@ if build_fan_cli; then
     # 校验多风扇时标题确实取的是最大值
     if [[ "$FC" -gt 1 ]]; then
       MAX_RPM=$(echo "$OUT" | python3 -c "import sys,json;print(max(json.load(sys.stdin)['rpms']))" 2>/dev/null)
-      if [[ "$TITLE" == "${MAX_RPM} RPM" ]]; then
-        ok "标题取最大转速值（${MAX_RPM} RPM）"
+      if [[ "$TITLE" == "$MAX_RPM" ]]; then
+        ok "标题取最大转速值（${MAX_RPM}）"
       else
-        fail "标题未取最大值: \"$TITLE\" 应为 ${MAX_RPM} RPM"
+        fail "标题未取最大值: \"$TITLE\" 应为 ${MAX_RPM}"
       fi
     fi
     # 校验转速值合理性（>=0，且若有风扇则 fan_count 个转速）

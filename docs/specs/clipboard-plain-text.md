@@ -61,9 +61,9 @@ context: []
 
 | Scenario | Input / State | Expected Output / Behavior | Error Handling |
 |----------|--------------|---------------------------|----------------|
-| 有风扇机型（Apple Silicon） | `FNum > 0`，`F0Ac` 返回 `flt` 类型 | 菜单栏图标右侧显示最大 RPM（多风扇取 max） | N/A |
+| 有风扇机型（Apple Silicon） | `FNum > 0`，`F0Ac` 返回 `flt` 类型 | 菜单栏风扇图标右侧显示最大转速数值，不重复显示 RPM 单位（多风扇取 max） | N/A |
 | 有风扇机型（部分 Intel） | `FNum > 0`，`F0Ac` 返回 `fpe2` 类型 | 同上，按 fpe2 定点解码（uint16 / 4.0） | N/A |
-| 风扇停转 | `FNum > 0`，`F0Ac` 返回 0 | 显示"0 RPM"（有风扇，停转） | N/A |
+| 风扇停转 | `FNum > 0`，`F0Ac` 返回 0 | 显示"0"（有风扇，停转） | N/A |
 | 无风扇机型 | `FNum=0` 或 `F0Ac` 键不存在 | 显示"无风扇" | N/A |
 | 关闭风扇显示 | 用户取消"显示风扇转速"勾选 | 停止 SMC 采样，菜单栏恢复剪贴板图标 | N/A |
 | 重启后恢复风扇开关 | `UserDefaults` 上次存的 `fanSpeedEnabled` | 启动时按该值决定是否启动采样 | 首次启动无值，默认开启 |
@@ -212,3 +212,4 @@ rich 类型集合（UTI）：`public.rtf`、`public.html`、`com.apple.flat-rtfd
 - 2026-07-06 新增"深度去 Markdown"功能（独立通道，不改常规去格式语义）。新增 `ClipboardCleaner.stripMarkdown(_:)`（NSRegularExpression 剥离常用子集：围栏代码块/图片/链接/行内代码/粗体/斜体/删除线/标题/列表/引用/分隔线/行内 HTML）与 `deepCleanOnce()`（取 plain → strip → 若有变化则写回，不经过 isPlainTextOnly）。触发：手动 ⌘⇧D（菜单"深度清理（去 Markdown）"）+ 自动勾选项"自动深度清理"（UserDefaults `autoDeepCleanEnabled`，默认开启）。改动：(1) HotKeyRegistry 由单热键扩展为多热键，`onTrigger` 带 `UInt32` id 区分来源（id 1=⌘⇧K，2=⌘⇧D）；(2) ClipboardWatcher `isEnabled: Bool` 拆为 `isAutoCleanEnabled` + `isDeepCleanEnabled` 双独立开关，handleChange 依次执行常规→深度，两次写回的 lastSelfChangeCount 均更新。决策：独立通道而非扩展 ⌘⇧K——Markdown 源码是纯文本，现有 `isPlainTextOnly()` 会跳过，若强行改跳过语义会污染自循环防护；自动清理先常规后深度，深度作用于常规清理结果，逻辑清晰且无重复触发。KEEP：两条通道独立、各自开关；watcher 双开关 didSet 基线重置语义沿用原模式。
 - 2026-07-24 新增"风扇转速显示"功能（独立于剪贴板，菜单栏图标右侧实时显示）。通过 IOKit `AppleSMC` user-client 读取 SMC 键 `F0Ac`/`F1Ac`（风扇实际转速），移植自 MacMonitor（MIT 许可）手写 C 层 `SMC.c`/`SMC.h`。`FNum` SMC 键（ui8 类型）获取风扇数量，`SMCReadKey` 返回码区分键存在与值=0（有风扇停转 vs 无风扇机型）。支持 `flt`（IEEE-754 float，Apple Silicon）与 `fpe2`（定点 15.2，部分 Intel Mac）两种 SMC 数据类型。刷新间隔 5 秒，后台串行 `.utility` GCD 队列采样，SMC 连接长期复用。多风扇取最大转速显示（`FanSample.title`）。菜单栏新增"显示风扇转速"勾选项（UserDefaults `fanSpeedEnabled`，默认开启），关闭时停止 SMC 采样、恢复剪贴板图标，零资源占用。`FanSample` 提取为独立顶层纯类型（无 SMC/UI 依赖），单元测试覆盖格式化逻辑。新增 `scripts/fan-cli.swift`（@main CLI 工具，直接调用 `FanSpeedReader` 输出 JSON），验收脚本 B 项用 fan-cli 验证风扇功能，不启动 GUI App，不依赖辅助功能/录屏权限。KEEP：FanSample 纯类型独立可测；fan-cli 功能验证不耦合 GUI。
 - 2026-07-24 快捷键改为 ⌘⇧K 双击叠加深度清理（方案 B），移除 ⌘⇧D。单击 ⌘⇧K 立即常规清理（零延迟），双击（<0.4s 间隔）在常规基础上叠加深度清理，两次都生效。`AppDelegate.lastCleanKeyTime` 记录上次触发时间，`cleanKeyTriggered()` 判断间隔；双击后重置时间戳避免三连击误判。菜单保留"深度清理（去 Markdown）"项供点击，但不再占快捷键。菜单文案优化："自动清理"→"自动清理格式"更清晰表达去格式语义，"自动深度清理"→"自动深度清理（去 Markdown）"补充说明。KEEP：单击立即生效零延迟；双击叠加而非延迟执行；HotKeyRegistry 仅注册一个热键。
+- 2026-08-06 菜单栏已有风扇图标，转速标题移除冗余 `RPM` 单位，仅显示最大转速数值；无风扇仍显示"无风扇"，停转显示"0"。
